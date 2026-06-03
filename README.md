@@ -91,17 +91,20 @@ python src/deep/deeplob.py
 
 ## Results
 
-*To be populated after experiments.*
+All F1 scores are macro-averaged across three classes: Down (0), Stationary (1), Up (2).
+Per-class breakdown available in the plots below.
 
 | Model | k=1 F1 | k=3 F1 | k=5 F1 | k=10 F1 |
 |---|---|---|---|---|
-| Logistic Regression | - | - | - | - |
+| Logistic Regression | 0.407 | 0.441 | 0.440 | 0.450 |
 | XGBoost | - | - | - | - |
 | LightGBM | - | - | - | - |
 | DeepLOB | - | - | - | - |
 | CNN-LSTM | - | - | - | - |
 | Transformer | - | - | - | - |
 
+### Logistic Regression - F1 by Horizon
+![Logistic Regression F1](results/plots/F1_Score_by_Prediction_Horizon.png)
 ## References
 
 - Ntakaris et al. (2018). Benchmark Dataset for Mid-Price Forecasting of Limit Order Book Data with Machine Learning Methods.
