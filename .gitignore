@@ -1,0 +1,44 @@
+# Data — never commit datasets
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Spark
+spark-warehouse/
+derby.log
+metastore_db/
+
+# PyTorch checkpoints
+*.pt
+*.pth
+checkpoints/
+
+# Experiment outputs
+outputs/
+results/
+logs/
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
