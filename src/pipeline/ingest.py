@@ -21,62 +21,7 @@ import yaml
 import numpy as np
 import pandas as pd
 from pyspark.sql import SparkSession
-
-
-# ── Config ────────────────────────────────────────────────────────────────────
-
-def load_config(path: str = "configs/pipeline.yaml") -> dict:
-    with open(path) as f:
-        return yaml.safe_load(f)
-
-
-# ── Spark ─────────────────────────────────────────────────────────────────────
-
-def build_spark(cfg: dict) -> SparkSession:
-    spark = (
-        SparkSession.builder
-        .appName(cfg["spark"]["app_name"])
-        .master(cfg["spark"]["master"])
-        .config("spark.executor.memory", cfg["spark"]["executor_memory"])
-        .config("spark.driver.memory",   cfg["spark"]["driver_memory"])
-        .getOrCreate()
-    )
-    spark.sparkContext.setLogLevel("WARN")
-    return spark
-
-
-# ── Column names ──────────────────────────────────────────────────────────────
-
-def lob_feature_cols(n_levels: int = 10) -> list[str]:
-    """
-    Names for the 40 raw LOB columns (rows 0–39).
-    Order matches FI-2010: for each level, bid_price, ask_price, bid_vol, ask_vol.
-    """
-    cols = []
-    for level in range(1, n_levels + 1):
-        cols += [
-            f"bid_price_{level}",
-            f"ask_price_{level}",
-            f"bid_vol_{level}",
-            f"ask_vol_{level}",
-        ]
-    return cols  # length 40
-
-
-def engineered_feature_cols(n_engineered: int = 104) -> list[str]:
-    """
-    Generic names for the 104 pre-computed microstructure features (rows 40–143).
-    FI-2010 doesn't document these individually, so we name them feat_0..feat_103.
-    """
-    return [f"feat_{i}" for i in range(n_engineered)]
-
-
-def label_col_names() -> list[str]:
-    """
-    Names for the 5 label rows (rows 144–148).
-    We keep k=1,3,5,10 and drop the 5th (undocumented extra horizon).
-    """
-    return ["label_k1", "label_k3", "label_k5", "label_k10"]
+from utils import load_config, build_spark, lob_cols, engineered_cols, all_feature_cols
 
 
 # ── File parsing ──────────────────────────────────────────────────────────────
@@ -131,7 +76,7 @@ def txt_to_pandas(filepath: str) -> pd.DataFrame:
     labels = (labels - 1).astype(int)
 
     # Step 5 — build column names
-    all_feature_cols = lob_feature_cols(n_levels=10) + engineered_feature_cols(104)
+    all_feature_cols = all_feature_cols(n_levels=10) + engineered_cols(104)
 
     # Assemble DataFrame
     df = pd.DataFrame(features, columns=all_feature_cols)

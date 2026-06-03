@@ -21,47 +21,9 @@ import os
 import yaml
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
-
-
-# ── Config & Spark ────────────────────────────────────────────────────────────
-
-def load_config(path: str = "configs/pipeline.yaml") -> dict:
-    with open(path) as f:
-        return yaml.safe_load(f)
-
-
-def build_spark(cfg: dict) -> SparkSession:
-    spark = (
-        SparkSession.builder
-        .appName(cfg["spark"]["app_name"] + "-preprocess")
-        .master(cfg["spark"]["master"])
-        .config("spark.executor.memory", cfg["spark"]["executor_memory"])
-        .config("spark.driver.memory",   cfg["spark"]["driver_memory"])
-        .getOrCreate()
-    )
-    spark.sparkContext.setLogLevel("WARN")
-    return spark
-
+from utils import lob_cols, engineered_cols, all_feature_cols, load_config, build_spark
 
 # ── Column name helpers ───────────────────────────────────────────────────────
-
-def lob_cols(n_levels: int = 10) -> list[str]:
-    """The 40 raw LOB columns produced by ingest.py."""
-    cols = []
-    for level in range(1, n_levels + 1):
-        cols += [
-            f"bid_price_{level}",
-            f"ask_price_{level}",
-            f"bid_vol_{level}",
-            f"ask_vol_{level}",
-        ]
-    return cols
-
-
-def engineered_cols(n: int = 104) -> list[str]:
-    """The 104 pre-computed microstructure feature columns."""
-    return [f"feat_{i}" for i in range(n)]
-
 
 def label_cols() -> list[str]:
     return ["label_k1", "label_k3", "label_k5", "label_k10"]
@@ -100,15 +62,15 @@ def print_class_distribution(sdf) -> None:
 # ── Preprocessing ─────────────────────────────────────────────────────────────
 
 def preprocess(cfg: dict, spark: SparkSession) -> None:
-    in_dir           = os.path.join(cfg["data"]["processed_dir"], "raw")
-    out_classical    = os.path.join(cfg["data"]["processed_dir"], "classical")
-    out_deep         = os.path.join(cfg["data"]["processed_dir"], "deep")
+    in_dir = os.path.join(cfg["data"]["processed_dir"], "raw")
+    out_classical = os.path.join(cfg["data"]["processed_dir"], "classical")
+    out_deep = os.path.join(cfg["data"]["processed_dir"], "deep")
 
-    n_levels     = cfg["data"]["n_levels"]      # 10
+    n_levels = cfg["data"]["n_levels"]      # 10
     n_engineered = 104
 
     all_feature_cols = lob_cols(n_levels) + engineered_cols(n_engineered)  # 144
-    lob_only_cols    = lob_cols(n_levels)                                   # 40
+    lob_only_cols = lob_cols(n_levels)                                   # 40
 
     print(f"Reading ingested data from {in_dir}...")
     sdf = spark.read.parquet(in_dir)
