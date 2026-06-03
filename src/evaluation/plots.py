@@ -1,4 +1,5 @@
 import matplotlib.pyplot as plt
+import os
 
 def plot_f1_by_horizon(results: dict, title: str) -> None:
     horizons = sorted(results.keys())
@@ -16,4 +17,6 @@ def plot_f1_by_horizon(results: dict, title: str) -> None:
     plt.legend()
     plt.grid()
     plt.tight_layout()
+    os.makedirs("results/plots", exist_ok=True)
+    plt.savefig(f"results/plots/{title.replace(' ', '_')}.png", dpi=150, bbox_inches='tight')
     plt.show()

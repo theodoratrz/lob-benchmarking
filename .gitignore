@@ -32,9 +32,10 @@ metastore_db/
 checkpoints/
 
 # Experiment outputs
-outputs/
-results/
+results/raw/
+results/models/
 logs/
+outputs/
 
 # macOS
 .DS_Store
