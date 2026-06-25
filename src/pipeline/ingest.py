@@ -21,7 +21,7 @@ import yaml
 import numpy as np
 import pandas as pd
 from pyspark.sql import SparkSession
-from utils import load_config, build_spark, lob_cols, engineered_cols, all_feature_cols
+from src.utils import load_config, build_spark, lob_cols, engineered_cols, all_feature_cols
 
 
 # ── File parsing ──────────────────────────────────────────────────────────────
@@ -76,10 +76,10 @@ def txt_to_pandas(filepath: str) -> pd.DataFrame:
     labels = (labels - 1).astype(int)
 
     # Step 5 — build column names
-    all_feature_cols = all_feature_cols(n_levels=10) + engineered_cols(104)
+    feature_col_names = all_feature_cols(n_levels=10) + engineered_cols(104)
 
     # Assemble DataFrame
-    df = pd.DataFrame(features, columns=all_feature_cols)
+    df = pd.DataFrame(features, columns=feature_col_names)
     df["label_k1"]  = labels[:, 0]
     df["label_k3"]  = labels[:, 1]
     df["label_k5"]  = labels[:, 2]
