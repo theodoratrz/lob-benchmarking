@@ -1,14 +1,3 @@
-"""
-deep/deeplob.py — DeepLOB model, training loop, and evaluation.
-Owner: Dora
-
-Architecture follows Zhang et al. (2019) "DeepLOB: Deep Learning for Limit Order Books".
-Input  : (B, 1, 40, T) float32 tensor
-Output : (B, 3) logit tensor — classes {0=down, 1=stationary, 2=up}
-
-Usage:
-    python3 -m src.deep.deeplob --horizon 1
-"""
 from __future__ import annotations
 
 import argparse
@@ -26,11 +15,6 @@ sys.path.append(".")
 from src.utils import load_config
 from src.deep.dataset import make_loaders
 from src.evaluation.plots import plot_f1_by_horizon
-
-
-# ---------------------------------------------------------------------------
-# Model
-# ---------------------------------------------------------------------------
 
 class DeepLOB(nn.Module):
     """

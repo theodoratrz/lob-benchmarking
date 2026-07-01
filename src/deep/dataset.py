@@ -1,6 +1,4 @@
 """
-deep/dataset.py — PyTorch Dataset for LOB sequence tensors.
-Owner: Dora
 
 Reads the deep Parquet store (partitioned by stock_id / split) and serves
 (x, y) pairs where:
@@ -94,11 +92,6 @@ class LOBDataset(Dataset):
 
 
 def make_loaders(cfg: dict, horizon: int = 1):
-    """
-    Convenience factory — returns (train_loader, test_loader) ready for GPU training.
-
-    Uses pinned memory and persistent workers as configured in config.yaml.
-    """
     from torch.utils.data import DataLoader
 
     data_cfg   = cfg["data"]
@@ -130,7 +123,6 @@ def make_loaders(cfg: dict, horizon: int = 1):
 
 
 if __name__ == "__main__":
-    # Smoke test — run from project root: python3 -m src.deep.dataset
     import sys
     sys.path.append(".")
     from src.utils import load_config
