@@ -18,3 +18,17 @@ data:
 
 normalization:
   method: "zscore"              # zscore | minmax | decimal
+
+deep:
+  lr: 0.0001
+  epochs: 50
+  early_stopping_patience: 15
+  checkpoint_dir: checkpoints
+  
+model:
+  T: 10
+
+dataloader:
+  batch_size: 256
+  num_workers: 4
+  pin_memory: true
