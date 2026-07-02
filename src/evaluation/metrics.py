@@ -3,6 +3,7 @@ Loads pre-computed F1 results for all models and horizons, produces:
   1. A formatted console table
   2. A CSV saved to results/metrics.csv
   3. A heatmap saved to results/plots/metrics_heatmap.png
+  4. A line chart saved to results/plots/macro_f1_by_horizon.png
 
 All results are passed in as a nested dict — no model is re-run here.
 
@@ -11,6 +12,7 @@ Input contract:
         "Logistic":  {1: {0: f1, 1: f1, 2: f1}, 3: {...}, 5: {...}, 10: {...}},
         "XGBoost":   {1: {0: f1, 1: f1, 2: f1}, ...},
         "LightGBM":  {1: {0: f1, 1: f1, 2: f1}, ...},
+        "CNN-LSTM":  {1: {0: f1, 1: f1, 2: f1}, ...},
         "DeepLOB":   {1: {0: f1, 1: f1, 2: f1}, ...},
     }
 
@@ -18,19 +20,19 @@ Output contract:
     - Prints formatted table to stdout
     - Saves results/metrics.csv
     - Saves results/plots/metrics_heatmap.png
+    - Saves results/plots/macro_f1_by_horizon.png
 """
 from __future__ import annotations
 
 import os
 import pandas as pd
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 import numpy as np
 
 
 CLASS_NAMES = {0: "Down", 1: "Stat", 2: "Up"}
 HORIZONS    = [1, 3, 5, 10]
-MODELS      = ["Logistic", "XGBoost", "LightGBM", "DeepLOB"]
+MODELS      = ["Logistic", "XGBoost", "LightGBM", "CNN-LSTM", "DeepLOB"]
 
 
 def build_dataframe(results: dict) -> pd.DataFrame:
@@ -55,17 +57,22 @@ def build_dataframe(results: dict) -> pd.DataFrame:
 
 def print_table(df: pd.DataFrame) -> None:
     """Print a readable per-horizon comparison table."""
+    print("\n" + "="*70)
+    print("BENCHMARK RESULTS: F1 SCORES BY HORIZON")
+    print("="*70)
     for k in HORIZONS:
-        print(f"\n── k={k} ──────────────────────────────")
+        print(f"\n── Prediction Horizon k={k} ──────────────────────────────")
         sub = df[df["Horizon"] == k][["Model", "Down", "Stat", "Up", "Macro_F1"]]
         sub = sub.set_index("Model").reindex(MODELS)
         print(sub.to_string(float_format=lambda x: f"{x:.4f}"))
+    print("\n" + "="*70 + "\n")
 
 
 def save_csv(df: pd.DataFrame, path: str = "results/metrics.csv") -> None:
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    """Save metrics to CSV."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     df.to_csv(path, index=False)
-    print(f"\nSaved metrics to {path}")
+    print(f"✓ Saved metrics to {path}")
 
 
 def plot_heatmap(df: pd.DataFrame, path: str = "results/plots/metrics_heatmap.png") -> None:
@@ -73,12 +80,14 @@ def plot_heatmap(df: pd.DataFrame, path: str = "results/plots/metrics_heatmap.pn
     4-panel heatmap: one panel per horizon k.
     Rows = models, columns = Down / Stat / Up / Macro_F1.
     """
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig = plt.figure(figsize=(20, 4.5))
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    fig = plt.figure(figsize=(20, 5))
     gs  = fig.add_gridspec(1, 5, width_ratios=[1, 1, 1, 1, 0.05], wspace=0.15)
     axes = [fig.add_subplot(gs[0, i]) for i in range(4)]
     cax  = fig.add_subplot(gs[0, 4])
-    fig.suptitle("F1 Score Heatmap — All Models × Horizons", fontsize=14, fontweight="bold")
+    
+    fig.suptitle("F1 Score Heatmap — All Models × Horizons", 
+                 fontsize=16, fontweight="bold", y=1.00)
 
     cols = ["Down", "Stat", "Up", "Macro_F1"]
     vmin, vmax = 0.0, 1.0
@@ -90,79 +99,117 @@ def plot_heatmap(df: pd.DataFrame, path: str = "results/plots/metrics_heatmap.pn
         im = ax.imshow(data, cmap="RdYlGn", vmin=vmin, vmax=vmax, aspect="auto")
 
         ax.set_xticks(range(len(cols)))
-        ax.set_xticklabels(cols, rotation=30, ha="right", fontsize=9)
+        ax.set_xticklabels(cols, rotation=35, ha="right", fontsize=10)
         if i == 0:
             ax.set_yticks(range(len(MODELS)))
-            ax.set_yticklabels(MODELS, fontsize=9)
+            ax.set_yticklabels(MODELS, fontsize=10)
         else:
             ax.set_yticks([])
-        ax.set_title(f"k={k}", fontsize=11)
+        ax.set_title(f"k={k}", fontsize=12, fontweight="bold")
 
         for r in range(len(MODELS)):
             for c in range(len(cols)):
                 val = data[r, c]
                 color = "black" if 0.35 < val < 0.75 else "white"
                 ax.text(c, r, f"{val:.3f}", ha="center", va="center",
-                        fontsize=8, color=color, fontweight="bold")
+                        fontsize=9, color=color, fontweight="bold")
 
-    fig.colorbar(im, cax=cax, label="F1 Score")
+    cbar = fig.colorbar(im, cax=cax, label="F1 Score")
+    cbar.ax.tick_params(labelsize=9)
+    
     plt.savefig(path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"Saved heatmap to {path}")
+    print(f"✓ Saved heatmap to {path}")
 
 
 def plot_macro_f1(df: pd.DataFrame, path: str = "results/plots/macro_f1_by_horizon.png") -> None:
     """Line chart of macro-averaged F1 per model across horizons."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fig, ax = plt.subplots(figsize=(8, 5))
-    markers = ["o", "s", "^", "D"]
-    for model, marker in zip(MODELS, markers):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    
+    fig, ax = plt.subplots(figsize=(11, 6))
+    
+    markers = ["o", "s", "^", "D", "v"]
+    colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd"]
+    
+    for model, marker, color in zip(MODELS, markers, colors):
         sub = df[df["Model"] == model].sort_values("Horizon")
-        ax.plot(sub["Horizon"], sub["Macro_F1"], marker=marker, label=model, linewidth=2)
+        ax.plot(sub["Horizon"], sub["Macro_F1"], 
+                marker=marker, label=model, 
+                linewidth=2.5, markersize=9, color=color, alpha=0.85)
 
-    ax.set_xlabel("Prediction Horizon (k)")
-    ax.set_ylabel("Macro F1")
-    ax.set_title("Macro F1 by Horizon — All Models")
+    ax.set_xlabel("Prediction Horizon (k)", fontsize=12, fontweight="bold")
+    ax.set_ylabel("Macro F1 Score", fontsize=12, fontweight="bold")
+    ax.set_title("Macro F1 by Prediction Horizon — All Models", 
+                 fontsize=14, fontweight="bold", pad=15)
+    
     ax.set_xticks(HORIZONS)
-    ax.legend()
-    ax.grid(True)
+    ax.set_xticklabels([f"k={k}" for k in HORIZONS])
+    ax.legend(fontsize=11, loc="best", framealpha=0.95)
+    ax.grid(True, alpha=0.3, linestyle="--")
+    ax.set_ylim([0.35, 0.80])
+    
+    # Add subtle background
+    ax.set_facecolor("#f8f9fa")
+    fig.patch.set_facecolor("white")
+    
     plt.tight_layout()
     plt.savefig(path, dpi=150, bbox_inches="tight")
     plt.close()
-    print(f"Saved macro F1 plot to {path}")
+    print(f"✓ Saved macro F1 line chart to {path}")
+
+
+def main(results: dict) -> pd.DataFrame:
+    """
+    Main entry point: build DataFrame, print table, save CSV and plots.
+    
+    Usage:
+        from src.evaluation.metrics import main
+        results = {...}  # nested dict
+        df = main(results)
+    """
+    df = build_dataframe(results)
+    print_table(df)
+    save_csv(df)
+    plot_heatmap(df)
+    plot_macro_f1(df)
+    return df
 
 
 if __name__ == "__main__":
-    # Plug in all results here — no models are re-run
+    # ──────────────────────────────────────────────────────────────────
+    # Complete benchmark results: all models × all horizons
+    # ──────────────────────────────────────────────────────────────────
     results = {
         "Logistic": {
-            1:  {0: 0.278, 1: 0.648, 2: 0.293},
-            3:  {0: 0.308, 1: 0.679, 2: 0.345},
-            5:  {0: 0.330, 1: 0.625, 2: 0.365},
-            10: {0: 0.357, 1: 0.559, 2: 0.396},
+            1:  {0: 0.2780, 1: 0.6480, 2: 0.2930},
+            3:  {0: 0.3080, 1: 0.6790, 2: 0.3450},
+            5:  {0: 0.3300, 1: 0.6250, 2: 0.3650},
+            10: {0: 0.3570, 1: 0.5590, 2: 0.3960},
         },
         "XGBoost": {
-            1:  {0: 0.428, 1: 0.790, 2: 0.425},
-            3:  {0: 0.559, 1: 0.846, 2: 0.556},
-            5:  {0: 0.525, 1: 0.794, 2: 0.522},
-            10: {0: 0.506, 1: 0.701, 2: 0.501},
+            1:  {0: 0.4280, 1: 0.7900, 2: 0.4250},
+            3:  {0: 0.5590, 1: 0.8460, 2: 0.5560},
+            5:  {0: 0.5250, 1: 0.7940, 2: 0.5220},
+            10: {0: 0.5060, 1: 0.7010, 2: 0.5010},
         },
         "LightGBM": {
-            1:  {0: 0.424, 1: 0.764, 2: 0.421},
-            3:  {0: 0.557, 1: 0.826, 2: 0.550},
-            5:  {0: 0.528, 1: 0.764, 2: 0.521},
-            10: {0: 0.510, 1: 0.652, 2: 0.503},
+            1:  {0: 0.4240, 1: 0.7640, 2: 0.4210},
+            3:  {0: 0.5570, 1: 0.8260, 2: 0.5500},
+            5:  {0: 0.5280, 1: 0.7640, 2: 0.5210},
+            10: {0: 0.5100, 1: 0.6520, 2: 0.5030},
+        },
+        "CNN-LSTM": {
+            1:  {0: 0.2899, 1: 0.7838, 2: 0.3408},
+            3:  {0: 0.2975, 1: 0.7627, 2: 0.3398},
+            5:  {0: 0.3507, 1: 0.7549, 2: 0.3522},
+            10: {0: 0.5014, 1: 0.8206, 2: 0.5397},
         },
         "DeepLOB": {
-            1:  {0: 0.6120, 1: 0.8834, 2: 0.6339},
+            1:  {0: 0.6112, 1: 0.8834, 2: 0.6339},
             3:  {0: 0.5158, 1: 0.7672, 2: 0.5003},
             5:  {0: 0.6361, 1: 0.7975, 2: 0.6365},
             10: {0: 0.6922, 1: 0.7954, 2: 0.7097},
         },
     }
 
-    df = build_dataframe(results)
-    print_table(df)
-    save_csv(df)
-    plot_heatmap(df)
-    plot_macro_f1(df)
+    df = main(results)
