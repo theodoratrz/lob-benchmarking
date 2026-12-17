@@ -13,6 +13,7 @@ import numpy as np
 
 sys.path.append(".")
 from src.utils import load_config
+from src.fi2010 import HORIZONS
 from src.deep.dataset import make_loaders
 from src.evaluation.plots import plot_f1_by_horizon
 
@@ -111,7 +112,7 @@ class DeepLOB(nn.Module):
 
 def compute_class_weights(dataset, num_classes: int = 3, device: torch.device = torch.device("cpu")) -> torch.Tensor:
     """Inverse-frequency class weights computed directly from label array."""
-    labels  = dataset.labels
+    labels  = dataset.window_labels()
     counts  = np.bincount(labels, minlength=num_classes).astype(np.float32)
     weights = counts.sum() / (num_classes * counts)
     print(f"  Class counts: {counts.astype(int).tolist()}  weights: {np.round(weights,3).tolist()}")
@@ -162,7 +163,7 @@ def run(horizon: int, cfg: dict):
     print(f"Device: {device}  |  horizon k={horizon}")
     amp_device = device.type if device.type in ("cuda", "cpu") else "cpu"
 
-    train_loader, test_loader = make_loaders(cfg, horizon=horizon)
+    train_loader, val_loader, test_loader = make_loaders(cfg, horizon=horizon)
 
     model = DeepLOB(T=cfg.get("model", {}).get("T", 10)).to(device)
 
@@ -183,7 +184,7 @@ def run(horizon: int, cfg: dict):
     for epoch in range(1, epochs + 1):
         t0 = time.time()
         tr_loss, tr_acc = train_epoch(model, train_loader, optimiser, criterion, scaler, device, amp_device)
-        val_loss, f1s   = evaluate(model, test_loader, criterion, device, amp_device)
+        val_loss, f1s   = evaluate(model, val_loader, criterion, device, amp_device)
         scheduler.step(val_loss)
         elapsed = time.time() - t0
 
@@ -191,7 +192,7 @@ def run(horizon: int, cfg: dict):
             f"Epoch {epoch:3d}/{epochs} | "
             f"train_loss={tr_loss:.4f} acc={tr_acc:.3f} | "
             f"val_loss={val_loss:.4f} | "
-            f"F1 down={f1s[0]:.3f} stat={f1s[1]:.3f} up={f1s[2]:.3f} | "
+            f"val F1 down={f1s[0]:.3f} stat={f1s[1]:.3f} up={f1s[2]:.3f} | "
             f"{elapsed:.1f}s"
         )
 
@@ -205,24 +206,24 @@ def run(horizon: int, cfg: dict):
                 print(f"Early stopping at epoch {epoch}.")
                 break
 
-    # Final eval with best checkpoint
+    # Test set: used once, with the checkpoint chosen on validation loss.
     model.load_state_dict(torch.load(ckpt_path, map_location=device))
     _, f1s = evaluate(model, test_loader, criterion, device, amp_device)
-    print(f"\nBest checkpoint F1 — down={f1s[0]:.4f}  stat={f1s[1]:.4f}  up={f1s[2]:.4f}")
+    print(f"\nTest F1 (checkpoint chosen on val) — down={f1s[0]:.4f}  stat={f1s[1]:.4f}  up={f1s[2]:.4f}")
     return {0: round(f1s[0], 4), 1: round(f1s[1], 4), 2: round(f1s[2], 4)}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--horizon", type=int, default=1, choices=[1, 3, 5, 10])
-    parser.add_argument("--all",     action="store_true", help="Run all 4 horizons")
+    parser.add_argument("--horizon", type=int, default=1, choices=list(HORIZONS))
+    parser.add_argument("--all",     action="store_true", help="Run all 5 horizons")
     args = parser.parse_args()
 
     cfg = load_config("configs/pipeline.yaml")
 
     if args.all:
         all_results = {}
-        for k in [1, 3, 5, 10]:
+        for k in HORIZONS:
             all_results[k] = run(k, cfg)
         plot_f1_by_horizon(all_results, "DeepLOB_F1_by_Horizon")
     else:
