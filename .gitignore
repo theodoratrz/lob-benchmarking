@@ -42,3 +42,6 @@ outputs/
 # IDE
 .vscode/
 .idea/
+
+# Archives: raw data and Colab bundles must never be committed
+*.zip
