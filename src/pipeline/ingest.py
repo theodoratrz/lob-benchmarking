@@ -1,147 +1,117 @@
 """
 pipeline/ingest.py
 
-Loads raw FI-2010 .txt files into Spark DataFrames and writes them
-to Parquet under data/processed/raw/.
+Raw FI-2010 .txt files -> one Parquet feature store, partitioned by split.
 
-FI-2010 file format:
-  - Shape: (149, T) — rows are features/labels, columns are timesteps
-  - Rows 0–39:    40 raw LOB features (10 levels × bid/ask × price/vol)
-  - Rows 40–143: 104 engineered microstructure features (pre-computed)
-  - Rows 144–148: 5 label columns for horizons k=1,3,5,10 (+ one extra)
-  - Label values: 1 (down), 2 (stationary), 3 (up) → remapped to 0, 1, 2
+Steps:
+  1. Parse each configured file into a tidy frame (src/fi2010.py): 144 named
+     features, 5 labels mapped to class indices (0=down, 1=stationary, 2=up),
+     and file/stock/row metadata. Stock boundaries come from the data.
+  2. Assign splits: test files -> test; in the training file, per stock,
+     train | gap | val (last 20% of the stock's rows).
+  3. Quality checks with Spark (no nulls, expected row counts, label range).
+  4. Write Parquet to <processed_dir>/fi2010, partitioned by split, and
+     <processed_dir>/fi2010_manifest.json with input checksums and row counts.
 
-Filename convention: {Split}_Dst_NoAuction_{Norm}_CF_{stock_id}.txt
-  e.g. Train_Dst_NoAuction_DecPre_CF_7.txt → stock_id=7, split=train
+Usage:
+    python -m src.pipeline.ingest [--config configs/pipeline.yaml]
 """
+from __future__ import annotations
 
+import argparse
+import hashlib
+import json
 import os
-import glob
-import yaml
-import numpy as np
+
 import pandas as pd
 from pyspark.sql import SparkSession
-from src.utils import load_config, build_spark, lob_cols, engineered_cols, all_feature_cols
+from pyspark.sql import functions as F
+
+from src import fi2010
+from src.utils import build_spark, load_config
 
 
-# ── File parsing ──────────────────────────────────────────────────────────────
-
-def parse_filename(path: str) -> tuple[int, str]:
-    """
-    Extract stock_id and split from filename.
-
-    Examples:
-      Train_Dst_NoAuction_DecPre_CF_7.txt  → (7, "train")
-      Test_Dst_NoAuction_DecPre_CF_7.txt   → (7, "test")
-    """
-    basename = os.path.splitext(os.path.basename(path))[0]  # strip .txt
-    parts = basename.split("_")
-
-    # Last part is the stock id
-    stock_id = int(parts[-1])
-
-    # First part is the split name
-    split_raw = parts[0].lower()  # "train" or "test"
-    split = "train" if split_raw == "train" else "test"
-
-    return stock_id, split
+def sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
-def txt_to_pandas(filepath: str) -> pd.DataFrame:
-    """
-    Load a single FI-2010 .txt file and return a tidy pandas DataFrame.
-
-    Steps:
-      1. Load the (149, T) matrix with np.loadtxt
-      2. Transpose to (T, 149) so each row is one timestep
-      3. Split into features (cols 0–143) and labels (cols 144–148)
-      4. Remap labels from {1,2,3} to {0,1,2}  (down / stationary / up)
-      5. Attach stock_id, split, and timestep index columns
-    """
-    # Step 1 — load raw matrix, shape (149, T)
-    raw = np.loadtxt(filepath)
-
-    # Step 2 — transpose to (T, 149): each row = one LOB snapshot
-    data = raw.T
-
-    n_lob        = 40   # raw LOB features
-    n_engineered = 104  # pre-computed microstructure features
-    n_features   = n_lob + n_engineered  # 144 total feature rows
-
-    # Step 3 — split features and labels
-    features = data[:, :n_features]          # (T, 144)
-    labels   = data[:, n_features:n_features + 4]  # (T, 4) — k=1,3,5,10 only
-
-    # Step 4 — remap labels: 1→0 (down), 2→1 (stationary), 3→2 (up)
-    labels = (labels - 1).astype(int)
-
-    # Step 5 — build column names
-    feature_col_names = all_feature_cols(n_levels=10) + engineered_cols(104)
-
-    # Assemble DataFrame
-    df = pd.DataFrame(features, columns=feature_col_names)
-    df["label_k1"]  = labels[:, 0]
-    df["label_k3"]  = labels[:, 1]
-    df["label_k5"]  = labels[:, 2]
-    df["label_k10"] = labels[:, 3]
-
-    # Attach metadata
-    stock_id, split = parse_filename(filepath)
-    df["stock_id"] = stock_id
-    df["split"]    = split
-    df["timestep"] = np.arange(len(df))
-
-    return df
-
-
-# ── Main ingestion ────────────────────────────────────────────────────────────
-
-def ingest(cfg: dict, spark: SparkSession) -> None:
-    """
-    Walk data/raw/, load all .txt files, and write a single
-    Parquet dataset partitioned by (stock_id, split) to data/processed/raw/.
-    """
+def build_frame(cfg: dict) -> tuple[pd.DataFrame, list[dict]]:
     raw_dir = cfg["data"]["raw_dir"]
-    out_dir = os.path.join(cfg["data"]["processed_dir"], "raw")
-
-    # Find all .txt files recursively
-    txt_files = sorted(glob.glob(os.path.join(raw_dir, "**", "*.txt"), recursive=True))
-    if not txt_files:
-        raise FileNotFoundError(
-            f"No .txt files found under '{raw_dir}'.\n"
-            "Run: bash setup_data.sh"
-        )
-
-    print(f"Found {len(txt_files)} files — ingesting...\n")
-
-    all_dfs = []
-    for path in txt_files:
-        df = txt_to_pandas(path)
-        print(f"  {os.path.basename(path):50s}  {len(df):>7,} rows  "
-              f"stock={df['stock_id'].iloc[0]}  split={df['split'].iloc[0]}")
-        all_dfs.append(df)
-
-    # Concatenate all files into one pandas DataFrame, then hand to Spark
-    combined = pd.concat(all_dfs, ignore_index=True)
-    print(f"\nTotal rows : {len(combined):,}")
-    print(f"Total cols : {len(combined.columns)}")
-
-    # Convert to Spark DataFrame and write partitioned Parquet
-    sdf = spark.createDataFrame(combined)
-    (
-        sdf.write
-        .mode("overwrite")
-        .partitionBy("stock_id", "split")
-        .parquet(out_dir)
-    )
-
-    print(f"\nWritten to {out_dir}")
+    frames, inputs = [], []
+    for name in cfg["data"]["files"]:
+        path = os.path.join(raw_dir, name)
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"{path} not found. Run: bash fetch_data.sh <path to downloaded zip>")
+        meta = fi2010.parse_filename(path)
+        df = fi2010.to_frame(fi2010.read_raw(path), meta)
+        inputs.append({"file": name, "sha256": sha256(path), "rows": len(df),
+                       "stock_rows": df.groupby("stock").size().tolist()})
+        print(f"  {name:42s} {len(df):>8,} rows  stocks={inputs[-1]['stock_rows']}")
+        frames.append(df)
+    df = pd.concat(frames, ignore_index=True)
+    split_cfg = cfg["split"]
+    gap = fi2010.split_gap(split_cfg["max_T"])
+    df["split"] = fi2010.assign_splits(df, val_frac=split_cfg["val_frac"], gap=gap)
+    return df, inputs
 
 
-# ── Entry point ───────────────────────────────────────────────────────────────
+def quality_checks(sdf, expected_rows: int) -> dict:
+    n = sdf.count()
+    if n != expected_rows:
+        raise ValueError(f"row count {n} != expected {expected_rows}")
+    cols = fi2010.feature_cols() + fi2010.label_cols()
+    nulls = sdf.select([F.sum(F.col(c).isNull().cast("int")).alias(c) for c in cols]).first().asDict()
+    bad = {k: v for k, v in nulls.items() if v}
+    if bad:
+        raise ValueError(f"null values in columns: {bad}")
+    for c in fi2010.label_cols():
+        lo, hi = sdf.agg(F.min(c), F.max(c)).first()
+        if lo < 0 or hi > 2:
+            raise ValueError(f"{c} outside 0..2: [{lo}, {hi}]")
+    counts = {r["split"]: r["count"] for r in sdf.groupBy("split").count().collect()}
+    return {"rows": n, "split_rows": dict(sorted(counts.items()))}
+
+
+def ingest(cfg: dict, spark: SparkSession) -> dict:
+    out_dir = os.path.join(cfg["data"]["processed_dir"], "fi2010")
+    print("Reading raw files...")
+    df, inputs = build_frame(cfg)
+
+    sdf = spark.createDataFrame(df)
+    print("Running quality checks...")
+    summary = quality_checks(sdf, expected_rows=len(df))
+
+    print(f"Writing {out_dir} ...")
+    sdf.write.mode("overwrite").partitionBy("split").parquet(out_dir)
+
+    manifest = {
+        "inputs": inputs,
+        "split": {**cfg["split"], "gap": fi2010.split_gap(cfg["split"]["max_T"])},
+        "label_mapping": {str(k): fi2010.CLASS_NAMES[v] for k, v in fi2010.RAW_LABEL_TO_CLASS.items()},
+        "horizons_events": list(fi2010.HORIZONS),
+        **summary,
+    }
+    with open(out_dir + "_manifest.json", "w") as f:
+        json.dump(manifest, f, indent=2)
+    print(json.dumps({k: manifest[k] for k in ("rows", "split_rows")}, indent=2))
+    return manifest
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
+    parser.add_argument("--config", default="configs/pipeline.yaml")
+    args = parser.parse_args()
+    cfg = load_config(args.config)
+    spark = build_spark(cfg)
+    try:
+        ingest(cfg, spark)
+    finally:
+        spark.stop()
+
 
 if __name__ == "__main__":
-    cfg   = load_config()
-    spark = build_spark(cfg)
-    ingest(cfg, spark)
-    spark.stop()
+    main()

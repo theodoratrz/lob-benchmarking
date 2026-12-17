@@ -1,6 +1,8 @@
 import sys
 sys.path.append(".")
-from src.utils import load_config, build_spark, all_feature_cols
+from src.utils import load_config, build_spark
+from src.fi2010 import HORIZONS, feature_cols, label_cols
+from src.fi2010 import label_col as label_col_for
 from src.evaluation.plots import plot_f1_by_horizon
 from typing import Tuple
 import numpy as np
@@ -13,7 +15,7 @@ from pyspark.ml import Pipeline
 
 
 def load_data(cfg: dict, spark: SparkSession) -> Tuple:
-    sdf = spark.read.parquet(cfg["data"]["processed_dir"] + "/classical")
+    sdf = spark.read.parquet(cfg["data"]["processed_dir"] + "/fi2010")
     train_df = sdf.filter(F.col("split") == "train")
     test_df  = sdf.filter(F.col("split") == "test")
     return train_df, test_df
@@ -83,10 +85,10 @@ if __name__ == "__main__":
     train_df, test_df = load_data(cfg, spark)
 
     results = {}
-    for k in [1, 3, 5, 10]:
-        label_col     = f"label_k{k}"
+    for k in HORIZONS:
+        label_col      = label_col_for(k)
         train_weighted = add_class_weights(train_df, label_col=label_col)
-        assembler      = build_assembler(all_feature_cols(n_levels=10, n_engineered=104))
+        assembler      = build_assembler(feature_cols())
         model          = build_model(label_col=label_col, cfg=model_cfg)
         pipeline       = build_pipeline(assembler, model)
         predictions    = pipeline.fit(train_weighted).transform(test_df)

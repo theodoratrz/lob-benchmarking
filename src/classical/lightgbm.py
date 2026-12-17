@@ -1,6 +1,8 @@
 import sys
 sys.path.append(".")
-from src.utils import load_config, build_spark, all_feature_cols
+from src.utils import load_config, build_spark
+from src.fi2010 import HORIZONS, feature_cols, label_cols
+from src.fi2010 import label_col as label_col_for
 from src.evaluation.plots import plot_f1_by_horizon
 from typing import Tuple
 import numpy as np
@@ -12,7 +14,7 @@ from lightgbm import LGBMClassifier
 
 
 def load_data(cfg: dict, spark: SparkSession) -> Tuple:
-    sdf = spark.read.parquet(cfg["data"]["processed_dir"] + "/classical")
+    sdf = spark.read.parquet(cfg["data"]["processed_dir"] + "/fi2010")
     train_df = sdf.filter(F.col("split") == "train")
     test_df  = sdf.filter(F.col("split") == "test")
     return train_df, test_df
@@ -59,20 +61,20 @@ if __name__ == "__main__":
     spark     = build_spark(cfg)
 
     train_sdf, test_sdf = load_data(cfg, spark)
-    feature_cols = all_feature_cols(n_levels=10, n_engineered=104)
+    cols = feature_cols()
 
     # Convert to pandas once — reused across all horizons
     print("Converting to pandas...")
-    train_pdf = train_sdf.select(feature_cols + ["label_k1", "label_k3", "label_k5", "label_k10"]).toPandas()
-    test_pdf  = test_sdf.select(feature_cols + ["label_k1", "label_k3", "label_k5", "label_k10"]).toPandas()
+    train_pdf = train_sdf.select(cols + label_cols()).toPandas()
+    test_pdf  = test_sdf.select(cols + label_cols()).toPandas()
     spark.stop()
 
-    X_train = train_pdf[feature_cols].values
-    X_test  = test_pdf[feature_cols].values
+    X_train = train_pdf[cols].values
+    X_test  = test_pdf[cols].values
 
     results = {}
-    for k in [1, 3, 5, 10]:
-        label_col = f"label_k{k}"
+    for k in HORIZONS:
+        label_col = label_col_for(k)
         y_train   = train_pdf[label_col].values
         y_test    = test_pdf[label_col].values
         weights   = compute_class_weights(y_train)
