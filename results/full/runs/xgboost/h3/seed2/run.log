@@ -1,6 +1,0 @@
-2026-12-18 15:49:43,181 INFO XGBoost-PySpark: _fit Running xgboost-3.4.1 on 1 workers with
-	booster params: {'objective': 'multi:softprob', 'colsample_bytree': 0.8, 'device': 'cpu', 'learning_rate': 0.05, 'max_depth': 6, 'subsample': 0.8, 'tree_method': 'hist', 'seed': 2, 'num_class': 3, 'nthread': 4}
-	train_call_kwargs_params: {'verbose_eval': True, 'num_boost_round': 300}
-	dmatrix_kwargs: {'nthread': 4, 'missing': nan}
-2026-12-18 15:50:03,413 INFO XGBoost-PySpark: _fit Finished xgboost training!
-xgboost h=3 seed=2: macro F1 0.6108 (139587 test samples, 30s)
