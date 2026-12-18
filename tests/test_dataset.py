@@ -39,3 +39,21 @@ def test_dataset_windows_stay_inside_stock_and_split(tmp_path):
         assert int(y) == df["label_h5"].iloc[ds.starts[0] + T - 1]
         x2, _ = LOBDataset(str(tmp_path / "store"), split, horizon=5, T=T, layout="features_first")[0]
         assert tuple(x2.shape) == (1, 40, T)
+
+
+def test_max_windows_takes_evenly_spaced_windows_from_every_stock(tmp_path):
+    pytest.importorskip("torch")
+    from src.deep.dataset import LOBDataset
+
+    df = fi2010.to_frame(make_raw(seg_sizes=(300, 400, 500, 600, 700)), TEST_META)
+    df["split"] = "test"
+    df.to_parquet(tmp_path / "store", partition_cols=["split"])
+    full = LOBDataset(str(tmp_path / "store"), "test", horizon=5, T=10)
+    small = LOBDataset(str(tmp_path / "store"), "test", horizon=5, T=10, max_windows=50)
+    assert len(small) == 50
+    assert np.isin(small.starts, full.starts).all() and (np.diff(small.starts) > 0).all()
+    assert small.starts[0] == full.starts[0] and small.starts[-1] == full.starts[-1]
+    assert set(small.window_keys()["stock"]) == set(full.window_keys()["stock"])
+    # A cap at or above the number of windows changes nothing.
+    big = LOBDataset(str(tmp_path / "store"), "test", horizon=5, T=10, max_windows=10**9)
+    assert np.array_equal(big.starts, full.starts)

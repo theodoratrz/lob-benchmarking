@@ -33,7 +33,7 @@ def load_split(parquet_dir: str, split: str, columns: list[str]) -> pd.DataFrame
 
 class LOBDataset(Dataset):
     def __init__(self, parquet_dir: str, split: str, horizon: int = 1, T: int = 10,
-                 layout: str = "time_first"):
+                 layout: str = "time_first", max_windows: int | None = None):
         if layout not in ("time_first", "features_first"):
             raise ValueError(f"unknown layout {layout!r}")
         self.T = T
@@ -46,6 +46,11 @@ class LOBDataset(Dataset):
         self.keys = df[["file", "stock", "row"]]
         segment = (df["file"].astype(str) + "/" + df["stock"].astype(str)).to_numpy()
         self.starts = fi2010.window_starts(segment, df["row"].to_numpy(), T)
+        if max_windows is not None and max_windows < len(self.starts):
+            # Evenly spaced windows over the whole split (all stocks and days),
+            # for quick checks only; full runs use every window.
+            keep = np.linspace(0, len(self.starts) - 1, max_windows).round().astype(np.int64)
+            self.starts = self.starts[np.unique(keep)]
 
     def __len__(self) -> int:
         return len(self.starts)
@@ -77,9 +82,12 @@ def make_loaders(cfg: dict, params: dict, horizon: int, layout: str, seed: int):
     common = dict(batch_size=params["batch_size"], num_workers=workers,
                   pin_memory=torch.cuda.is_available(), persistent_workers=workers > 0,
                   worker_init_fn=seed_worker)
-    train_ds = LOBDataset(parquet_dir, "train", horizon=horizon, T=T, layout=layout)
-    val_ds = LOBDataset(parquet_dir, "val", horizon=horizon, T=T, layout=layout)
-    test_ds = LOBDataset(parquet_dir, "test", horizon=horizon, T=T, layout=layout)
+    # Optional cap on windows per split (config key "max_windows", e.g. for the
+    # Colab determinism check); absent in the full benchmark config.
+    cap = cfg.get("max_windows") or {}
+    train_ds, val_ds, test_ds = (
+        LOBDataset(parquet_dir, split, horizon=horizon, T=T, layout=layout, max_windows=cap.get(split))
+        for split in ("train", "val", "test"))
     return (DataLoader(train_ds, shuffle=True, drop_last=True, generator=torch_generator(seed), **common),
             DataLoader(val_ds, shuffle=False, **common),
             DataLoader(test_ds, shuffle=False, **common))

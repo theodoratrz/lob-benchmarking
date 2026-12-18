@@ -68,20 +68,29 @@ models that use randomness. This passes on macOS (Apple M4, CPU).
 
 ## Colab (deep models on a T4)
 
-1. Clone the repository at the commit to be run.
-2. Install uv and run
+`notebooks/lob-bench.ipynb` drives the GPU runs. It holds no model code; it:
+
+1. Checks that `nvidia-smi` reports driver 580 or newer, and stops otherwise
+   (the locked CUDA 13 torch cannot use an older driver; the torch build is
+   not swapped).
+2. Clones the repository at a fixed commit and mounts Google Drive.
+3. Installs Java 21 (Spark ingest) and uv 0.13.17, then
    `uv sync --frozen --no-default-groups --group dev --group cuda`: same
-   Python (3.12, downloaded by uv), torch 2.16.0 (PyPI CUDA 13 wheel) and the
-   other packages as `uv.lock`. Run everything with `uv run --no-sync`.
-3. Check `nvidia-smi` reports driver 580 or newer; otherwise stop (the
-   locked torch cannot use the GPU).
-4. Install Java (`apt-get install openjdk-21-jre-headless`) for the Spark
-   ingest, upload the downloaded FI-2010 zip, run `fetch_data.sh` and ingest.
-5. Run the deep-model rules of the workflow. Each run writes into
-   `results/full/runs/<model>/h<k>/seed<s>/`: `predictions.parquet`,
-   `run.log`, and `metrics.json`, whose `environment` block records Python,
-   every library version, torch thread count and deterministic flag, CUDA,
-   cuDNN, GPU name, NVIDIA driver, CPU, OS, `CUBLAS_WORKSPACE_CONFIG`, git
-   commit and dirty flag, and the sha256 of `uv.lock`, the config and the data
-   manifest.
-6. Commit the run directories (checkpoints are not committed).
+   Python 3.12, torch 2.16.0 (PyPI CUDA 13 wheel) and other packages as
+   `uv.lock`. Everything then runs with `uv run --no-sync`.
+4. Verifies the FI-2010 zip (copied to Drive) with `fetch_data.sh` and ingests.
+5. **Preflight** (`scripts/colab_preflight.py`): two seed-0 runs per deep
+   model on an evenly spaced subset (20,000 / 5,000 / 5,000 train / val /
+   test windows, 2 epochs), which must give identical predictions, training
+   history and checkpoint weights; then one timed epoch per model on the full
+   data. Its outputs come back as `colab_preflight.zip` and are reviewed
+   before any full run.
+6. **Full runs**: `snakemake deep`, with the run folders on Drive so a
+   disconnect loses at most the run in progress. Each run writes
+   `predictions.parquet`, `run.log` and `metrics.json`, whose `environment`
+   block records Python, every library version, torch thread count and
+   deterministic flag, CUDA, cuDNN, GPU name, NVIDIA driver, CPU, OS,
+   `CUBLAS_WORKSPACE_CONFIG`, git commit and dirty flag, and the sha256 of
+   `uv.lock`, the config and the data manifest.
+7. The run folders come back as a zip (checkpoints excluded), to be checked
+   and committed outside Colab. Nothing is pushed from Colab.
