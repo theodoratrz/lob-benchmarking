@@ -1,0 +1,77 @@
+{
+  "model": "lightgbm",
+  "horizon_events": 2,
+  "seed": 1,
+  "macro_f1": 0.642378719642744,
+  "f1": {
+    "down": 0.5478944048324508,
+    "stationary": 0.824598694450252,
+    "up": 0.5546430596455288
+  },
+  "accuracy": 0.7198807911911568,
+  "confusion_matrix": [
+    [
+      14331,
+      6898,
+      4270
+    ],
+    [
+      7854,
+      70993,
+      7771
+    ],
+    [
+      4629,
+      7679,
+      15162
+    ]
+  ],
+  "confusion_matrix_axes": "rows=true, cols=predicted, order=down,stationary,up",
+  "n_test": 139587,
+  "train_seconds": 24.367159128189087,
+  "params": {
+    "n_estimators": 300,
+    "max_depth": -1,
+    "learning_rate": 0.05,
+    "num_leaves": 63,
+    "feature_fraction": 0.8,
+    "bagging_fraction": 0.8,
+    "bagging_freq": 5
+  },
+  "info": {
+    "class_weights": {
+      "0": 1.3390847761351359,
+      "1": 0.6652298850574713,
+      "2": 1.3333661333385813
+    },
+    "n_train": 203257
+  },
+  "config_file": "/Users/theodoratroizi/Documents/lob-benchmarking/configs/full.yaml",
+  "config_sha256": "5277369fc31db2eb63942caf0317661c5099604be804ba30e528cbd53a3b492b",
+  "data_manifest_sha256": "355482134719134a31b86b1e73c7503c220a357a31404c8e42567e0c26507b5c",
+  "environment": {
+    "timestamp_utc": "2026-12-18T13:33:24+00:00",
+    "python": "3.12.16",
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "Apple M4",
+    "cpu_count": 10,
+    "java": "openjdk version \"21.0.13.0.3\" 2026-10-24",
+    "libraries": {
+      "numpy": "2.5.5",
+      "pandas": "2.3.3",
+      "pyarrow": "26.0.1",
+      "pyspark": "4.3.0",
+      "torch": "2.16.0",
+      "scikit-learn": "1.10.0",
+      "xgboost": "3.4.1",
+      "lightgbm": "4.7.0",
+      "pyyaml": "6.0.5",
+      "matplotlib": "3.11.2"
+    },
+    "git_commit": "714de8c2d4ba4608e89f502dab398494010fd6e3",
+    "git_dirty": false,
+    "uv_lock_sha256": "6e4b1a80f07d74c643810ed49b3f2fa96a30945ecd95e70e31a76faceeda55e1",
+    "cublas_workspace_config": ":4096:8"
+  }
+}
