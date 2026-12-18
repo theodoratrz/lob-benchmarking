@@ -1,0 +1,8 @@
+.git
+.venv
+.snakemake
+data
+results/smoke
+checkpoints
+**/__pycache__
+.DS_Store

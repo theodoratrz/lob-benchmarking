@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java for Spark
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.17"
+          enable-cache: true
+
+      - name: Locked environment
+        run: uv sync --frozen
+
+      - name: Unit tests (synthetic data)
+        run: uv run pytest -q -m "not smoke"
+
+      - name: Smoke and determinism tests (committed real-data sample)
+        run: uv run pytest -q -m smoke
+
+      - name: Smoke workflow (Snakemake, sample -> results table and plots)
+        run: uv run snakemake --cores 2 --configfile configs/smoke.yaml
+
+      - name: Upload smoke results
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: results/smoke/
