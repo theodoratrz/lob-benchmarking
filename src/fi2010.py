@@ -44,7 +44,7 @@ SPLITS = ("train", "gap", "val", "test")
 # the smallest jump between stocks is 26.5%.
 STOCK_JUMP_THRESHOLD = 0.05
 
-_FILENAME_RE = re.compile(r"^(Train|Test)_Dst_(NoAuction|Auction)_(\w+?)_CF_(\d+)\.txt$")
+_FILENAME_RE = re.compile(r"^(Train|Test)_Dst_(NoAuction|Auction)_(\w+?)_CF_(\d+)\.txt(\.gz)?$")
 
 
 def lob_cols(n_levels: int = N_LEVELS) -> list[str]:
@@ -93,8 +93,11 @@ def parse_filename(path: str) -> dict:
 
 
 def read_raw(path: str) -> np.ndarray:
-    """Read one FI-2010 .txt file into a (149, T) float64 array."""
-    flat = np.fromfile(path, sep=" ")
+    """Read one FI-2010 .txt (or .txt.gz) file into a (149, T) float64 array."""
+    if path.endswith(".gz"):
+        flat = np.loadtxt(path, ndmin=2).ravel()
+    else:
+        flat = np.fromfile(path, sep=" ")
     if flat.size == 0 or flat.size % N_ROWS:
         raise ValueError(f"{path}: {flat.size} values is not a multiple of {N_ROWS}")
     raw = flat.reshape(N_ROWS, -1)

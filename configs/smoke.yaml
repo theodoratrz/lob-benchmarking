@@ -1,0 +1,50 @@
+# Smoke test on the committed real-data sample (tests/data/fi2010_sample).
+# Same pipeline as configs/full.yaml, tiny data and small models. Results
+# are not meaningful as model comparisons; they check that everything runs
+# and is reproducible.
+#   uv run snakemake --cores 1 --configfile configs/smoke.yaml
+
+name: smoke
+
+data:
+  raw_dir: tests/data/fi2010_sample
+  processed_dir: data/processed/smoke
+  files:
+    - Train_Dst_NoAuction_DecPre_CF_7.txt.gz
+    - Test_Dst_NoAuction_DecPre_CF_7.txt.gz
+    - Test_Dst_NoAuction_DecPre_CF_8.txt.gz
+    - Test_Dst_NoAuction_DecPre_CF_9.txt.gz
+
+split:
+  val_frac: 0.2
+  max_T: 10
+
+runtime:
+  threads: 2
+
+spark:
+  app_name: LOB-Benchmark-smoke
+  executor_memory: 1g
+  driver_memory: 1g
+
+results_dir: results/smoke
+horizons: [1, 10]
+
+models:
+  logistic:
+    seeds: [0]
+    params: {max_iter: 10, reg_param: 0.01, elastic_net_param: 0.0}
+  xgboost:
+    seeds: [0, 1]
+    params: {n_estimators: 10, max_depth: 3, learning_rate: 0.1, subsample: 0.8, colsample_bytree: 0.8}
+  lightgbm:
+    seeds: [0, 1]
+    params: {n_estimators: 10, max_depth: -1, learning_rate: 0.1, num_leaves: 7,
+             feature_fraction: 0.8, bagging_fraction: 0.8, bagging_freq: 5}
+  cnn_lstm:
+    seeds: [0, 1]
+    # num_workers > 0 here exercises seeded DataLoader workers.
+    params: {T: 10, lr: 0.001, epochs: 2, patience: 2, batch_size: 64, num_workers: 2}
+  deeplob_inspired:
+    seeds: [0, 1]
+    params: {T: 10, lr: 0.001, epochs: 2, patience: 2, batch_size: 64, num_workers: 0}

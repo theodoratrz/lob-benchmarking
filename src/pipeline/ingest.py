@@ -14,7 +14,7 @@ Steps:
      <processed_dir>/fi2010_manifest.json with input checksums and row counts.
 
 Usage:
-    python -m src.pipeline.ingest [--config configs/pipeline.yaml]
+    python -m src.pipeline.ingest --config configs/full.yaml
 """
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def ingest(cfg: dict, spark: SparkSession) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[1])
-    parser.add_argument("--config", default="configs/pipeline.yaml")
+    parser.add_argument("--config", required=True)
     args = parser.parse_args()
     cfg = load_config(args.config)
     spark = build_spark(cfg)

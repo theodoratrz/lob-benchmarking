@@ -43,8 +43,9 @@ class LOBDataset(Dataset):
         df = load_split(parquet_dir, split, fi2010.lob_cols() + [self.label_col])
         self.features = df[fi2010.lob_cols()].to_numpy(np.float32)       # (N, 40)
         self.labels = df[self.label_col].to_numpy(np.int64)               # (N,)
-        keys = (df["file"].astype(str) + "/" + df["stock"].astype(str)).to_numpy()
-        self.starts = fi2010.window_starts(keys, df["row"].to_numpy(), T)
+        self.keys = df[["file", "stock", "row"]]
+        segment = (df["file"].astype(str) + "/" + df["stock"].astype(str)).to_numpy()
+        self.starts = fi2010.window_starts(segment, df["row"].to_numpy(), T)
 
     def __len__(self) -> int:
         return len(self.starts)
@@ -53,6 +54,10 @@ class LOBDataset(Dataset):
         """Labels of every window (the label at each window's last row)."""
         return self.labels[self.starts + self.T - 1]
 
+    def window_keys(self) -> pd.DataFrame:
+        """file, stock, row of each window's last (labelled) snapshot."""
+        return self.keys.iloc[self.starts + self.T - 1].reset_index(drop=True)
+
     def __getitem__(self, idx: int):
         start = self.starts[idx]
         window = self.features[start: start + self.T]                       # (T, 40)
@@ -60,19 +65,21 @@ class LOBDataset(Dataset):
         return x.unsqueeze(0), torch.tensor(self.labels[start + self.T - 1])
 
 
-def make_loaders(cfg: dict, horizon: int, layout: str = "features_first"):
+def make_loaders(cfg: dict, params: dict, horizon: int, layout: str, seed: int):
+    """Train (shuffled with a seeded generator), val and test loaders."""
     from torch.utils.data import DataLoader
 
-    parquet_dir = cfg["data"]["processed_dir"] + "/fi2010"
-    T = cfg.get("model", {}).get("T", 10)
-    loader_cfg = cfg.get("dataloader", {})
-    workers = loader_cfg.get("num_workers", 4)
-    common = dict(batch_size=loader_cfg.get("batch_size", 256), num_workers=workers,
-                  pin_memory=loader_cfg.get("pin_memory", True), persistent_workers=workers > 0)
+    from src.repro import seed_worker, torch_generator
 
+    parquet_dir = cfg["data"]["processed_dir"] + "/fi2010"
+    T = params["T"]
+    workers = params.get("num_workers", 0)
+    common = dict(batch_size=params["batch_size"], num_workers=workers,
+                  pin_memory=torch.cuda.is_available(), persistent_workers=workers > 0,
+                  worker_init_fn=seed_worker)
     train_ds = LOBDataset(parquet_dir, "train", horizon=horizon, T=T, layout=layout)
     val_ds = LOBDataset(parquet_dir, "val", horizon=horizon, T=T, layout=layout)
     test_ds = LOBDataset(parquet_dir, "test", horizon=horizon, T=T, layout=layout)
-    return (DataLoader(train_ds, shuffle=True, drop_last=True, **common),
+    return (DataLoader(train_ds, shuffle=True, drop_last=True, generator=torch_generator(seed), **common),
             DataLoader(val_ds, shuffle=False, **common),
             DataLoader(test_ds, shuffle=False, **common))

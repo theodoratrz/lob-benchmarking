@@ -158,3 +158,16 @@ def test_real_labels_lean_towards_one_equals_up():
         nz = (lab != 1) & (r != 0)
         agree = np.mean((r[nz] > 0) == (lab[nz] == 2))
         assert agree > 0.5, f"h={h}: sign agreement {agree:.3f}"
+
+
+@pytest.mark.parametrize("name", sorted(REAL_FILES))
+def test_committed_sample_is_an_exact_copy_of_the_real_data(name):
+    """tests/data/fi2010_sample holds the first rows of each stock, values unchanged."""
+    import os
+    from tests.conftest import ROOT
+    full = fi2010.read_raw(real_file(name))
+    sample = fi2010.read_raw(os.path.join(ROOT, "tests", "data", "fi2010_sample", name + ".gz"))
+    starts = fi2010.stock_boundaries(fi2010.mid_price(full))
+    n = sample.shape[1] // fi2010.N_STOCKS
+    cols = np.concatenate([np.arange(s, s + n) for s in starts])
+    np.testing.assert_array_equal(sample, full[:, cols])
