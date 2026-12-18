@@ -1,0 +1,1 @@
+logistic h=10 seed=0: macro F1 0.4285 (139587 test samples, 17s)
