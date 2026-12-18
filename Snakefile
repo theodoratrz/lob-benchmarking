@@ -1,8 +1,9 @@
 # Workflow: raw FI-2010 files -> Parquet store -> one process per run -> tables and plots.
 #
 #   uv run snakemake --cores 4 --configfile configs/full.yaml            # everything
-#   uv run snakemake --cores 4 --configfile configs/full.yaml classical  # classical models + report
-#   uv run snakemake --cores 4 --configfile configs/full.yaml deep       # deep models (on a GPU) + report
+#   uv run snakemake classical --cores 4 --configfile configs/full.yaml  # classical models + report
+#   uv run snakemake deep --cores 4 --configfile configs/full.yaml       # deep models (on a GPU) + report
+# (Targets go before --configfile, which takes several values.)
 #   uv run snakemake --cores 2 --configfile configs/smoke.yaml           # smoke test on the sample
 #
 # Every run uses runtime.threads threads, so --cores equal to that value
