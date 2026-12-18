@@ -10,6 +10,7 @@
 # runs one model at a time (results do not depend on --cores).
 
 import os
+import re
 import shutil
 
 CLASSICAL = ["logistic", "xgboost", "lightgbm"]
@@ -74,8 +75,17 @@ rule deep:
     shell: "python -m src.report --config {CONFIG_FILE}"
 
 
+def raw_inputs():
+    """The configured files, plus their twins that give the stock boundaries."""
+    files = list(config["data"]["files"])
+    twin = config["data"].get("stock_boundaries_from")
+    if twin:
+        files += [re.sub(r"_[A-Za-z]+_CF_", f"_{twin}_CF_", f) for f in config["data"]["files"]]
+    return [os.path.join(config["data"]["raw_dir"], f) for f in files]
+
+
 rule ingest:
-    input: [os.path.join(config["data"]["raw_dir"], f) for f in config["data"]["files"]]
+    input: raw_inputs()
     output: STORE_MANIFEST
     threads: THREADS
     shell: "python -m src.pipeline.ingest --config {CONFIG_FILE}"

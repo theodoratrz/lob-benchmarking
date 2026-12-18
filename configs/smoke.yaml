@@ -9,11 +9,16 @@ name: smoke
 data:
   raw_dir: tests/data/fi2010_sample
   processed_dir: data/processed/smoke
+  # Z-score files, as used by the DeepLOB paper. Stock boundaries are found on
+  # the DecPre version of each file (same rows; z-scored prices hide the jump
+  # between stocks). Each z-score file is normalised with the mean and SD of
+  # all days before it (tests/test_fi2010.py), so test days use no test data.
+  stock_boundaries_from: DecPre
   files:
-    - Train_Dst_NoAuction_DecPre_CF_7.txt.gz
-    - Test_Dst_NoAuction_DecPre_CF_7.txt.gz
-    - Test_Dst_NoAuction_DecPre_CF_8.txt.gz
-    - Test_Dst_NoAuction_DecPre_CF_9.txt.gz
+    - Train_Dst_NoAuction_ZScore_CF_7.txt.gz
+    - Test_Dst_NoAuction_ZScore_CF_7.txt.gz
+    - Test_Dst_NoAuction_ZScore_CF_8.txt.gz
+    - Test_Dst_NoAuction_ZScore_CF_9.txt.gz
 
 split:
   val_frac: 0.2

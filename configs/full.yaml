@@ -1,4 +1,4 @@
-# Full benchmark on FI-2010 (NoAuction, DecPre, fold 7).
+# Full benchmark on FI-2010 (NoAuction, z-score, fold 7).
 # One file drives the whole workflow: snakemake --configfile configs/full.yaml
 
 name: full
@@ -7,11 +7,16 @@ data:
   raw_dir: data/raw
   processed_dir: data/processed/full
   # Train on days 1-7, test on days 8, 9, 10 (one file each).
+  # Z-score files, as used by the DeepLOB paper. Stock boundaries are found on
+  # the DecPre version of each file (same rows; z-scored prices hide the jump
+  # between stocks). Each z-score file is normalised with the mean and SD of
+  # all days before it (tests/test_fi2010.py), so test days use no test data.
+  stock_boundaries_from: DecPre
   files:
-    - Train_Dst_NoAuction_DecPre_CF_7.txt
-    - Test_Dst_NoAuction_DecPre_CF_7.txt
-    - Test_Dst_NoAuction_DecPre_CF_8.txt
-    - Test_Dst_NoAuction_DecPre_CF_9.txt
+    - Train_Dst_NoAuction_ZScore_CF_7.txt
+    - Test_Dst_NoAuction_ZScore_CF_7.txt
+    - Test_Dst_NoAuction_ZScore_CF_8.txt
+    - Test_Dst_NoAuction_ZScore_CF_9.txt
 
 split:
   # Per stock, the last 20% of training rows are validation (~ last 1.4 of 7 days).
@@ -55,10 +60,10 @@ models:
   deeplob:
     # DeepLOB paper (arXiv:1808.03668 v6), Sec. III-C and V-A: T = 100, cross-entropy,
     # Adam lr 0.01 eps 1, batch 32, stop when validation accuracy has not improved
-    # for 20 epochs. epochs is only a safety cap; the paper gives none (it reports
-    # "about 100 epochs" on FI-2010).
+    # for 20 epochs. The paper gives no maximum; it reports "about 100 epochs" on
+    # FI-2010, which is used as the cap.
     seeds: [0, 1, 2]
     horizons: [1, 2, 5]
-    params: {T: 100, lr: 0.01, adam_eps: 1.0, batch_size: 32, epochs: 200, patience: 20,
+    params: {T: 100, lr: 0.01, adam_eps: 1.0, batch_size: 32, epochs: 100, patience: 20,
              monitor: val_accuracy, class_weighted: false, label_smoothing: 0.0,
              lr_schedule: none, num_workers: 2}

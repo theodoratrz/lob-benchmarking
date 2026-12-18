@@ -6,7 +6,9 @@ Raw FI-2010 .txt files -> one Parquet feature store, partitioned by split.
 Steps:
   1. Parse each configured file into a tidy frame (src/fi2010.py): 144 named
      features, 5 labels mapped to class indices (0=down, 1=stationary, 2=up),
-     and file/stock/row metadata. Stock boundaries come from the data.
+     and file/stock/row metadata. Stock boundaries come from the data: from
+     the file itself, or (data.stock_boundaries_from: DecPre) from the
+     DecPre version of the same file, as for the z-score files.
   2. Assign splits: test files -> test; in the training file, per stock,
      train | gap | val (last 20% of the stock's rows).
   3. Quality checks with Spark (no nulls, expected row counts, label range).
@@ -23,6 +25,7 @@ import hashlib
 import json
 import os
 
+import numpy as np
 import pandas as pd
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
@@ -39,17 +42,41 @@ def sha256(path: str) -> str:
     return h.hexdigest()
 
 
+def boundaries_from_twin(raw_dir: str, name: str, raw, normalisation: str):
+    """
+    Stock starts of `name`, found on the same file in another normalisation
+    (DecPre, where the 5% mid-price jump between stocks is visible). The two
+    files must have the same number of rows and identical labels.
+    """
+    twin = fi2010.with_normalisation(name, normalisation)
+    path = os.path.join(raw_dir, twin)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{path} not found (needed for stock boundaries). Run fetch_data.sh")
+    other = fi2010.read_raw(path)
+    if other.shape != raw.shape:
+        raise ValueError(f"{name} {raw.shape} and {twin} {other.shape} differ in shape")
+    if not np.array_equal(other[fi2010.N_FEATURES:], raw[fi2010.N_FEATURES:]):
+        raise ValueError(f"{name} and {twin} have different labels")
+    return twin, fi2010.stock_boundaries(fi2010.mid_price(other))
+
+
 def build_frame(cfg: dict) -> tuple[pd.DataFrame, list[dict]]:
     raw_dir = cfg["data"]["raw_dir"]
+    boundaries_from = cfg["data"].get("stock_boundaries_from")
     frames, inputs = [], []
     for name in cfg["data"]["files"]:
         path = os.path.join(raw_dir, name)
         if not os.path.exists(path):
             raise FileNotFoundError(f"{path} not found. Run: bash fetch_data.sh <path to downloaded zip>")
         meta = fi2010.parse_filename(path)
-        df = fi2010.to_frame(fi2010.read_raw(path), meta)
-        inputs.append({"file": name, "sha256": sha256(path), "rows": len(df),
-                       "stock_rows": df.groupby("stock").size().tolist()})
+        raw = fi2010.read_raw(path)
+        record = {"file": name, "sha256": sha256(path)}
+        starts = None
+        if boundaries_from:
+            twin, starts = boundaries_from_twin(raw_dir, name, raw, boundaries_from)
+            record["stock_boundaries_from"] = {"file": twin, "sha256": sha256(os.path.join(raw_dir, twin))}
+        df = fi2010.to_frame(raw, meta, starts=starts)
+        inputs.append({**record, "rows": len(df), "stock_rows": df.groupby("stock").size().tolist()})
         print(f"  {name:42s} {len(df):>8,} rows  stocks={inputs[-1]['stock_rows']}")
         frames.append(df)
     df = pd.concat(frames, ignore_index=True)

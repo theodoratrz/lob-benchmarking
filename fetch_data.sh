@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fetch_data.sh — verify a manually downloaded FI-2010 archive and extract
-# the four files this project uses into data/raw/.
+# the eight files this project uses into data/raw/.
 #
 # The dataset (CC BY 4.0, Ntakaris et al.) is published on Fairdata:
 #   https://etsin.fairdata.fi/dataset/73eb48d7-4dbc-4a10-a52a-da745b47a649
@@ -20,12 +20,18 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SUMS="$REPO_DIR/checksums/fi2010.sha256"
 RAW_DIR="$REPO_DIR/data/raw"
 INNER_PATH="published/BenchmarkDatasets/BenchmarkDatasets.zip"
-MEMBER_DIR="BenchmarkDatasets/NoAuction/3.NoAuction_DecPre"
-FILES=(
-  "NoAuction_DecPre_Training/Train_Dst_NoAuction_DecPre_CF_7.txt"
-  "NoAuction_DecPre_Testing/Test_Dst_NoAuction_DecPre_CF_7.txt"
-  "NoAuction_DecPre_Testing/Test_Dst_NoAuction_DecPre_CF_8.txt"
-  "NoAuction_DecPre_Testing/Test_Dst_NoAuction_DecPre_CF_9.txt"
+# Fold 7 (train on days 1-7, test on days 8, 9, 10), no auction periods.
+# Models use the z-score files; the DecPre files give the stock boundaries
+# (src/pipeline/ingest.py), since z-scored prices hide the jump between stocks.
+MEMBERS=(
+  "BenchmarkDatasets/NoAuction/1.NoAuction_Zscore/NoAuction_Zscore_Training/Train_Dst_NoAuction_ZScore_CF_7.txt"
+  "BenchmarkDatasets/NoAuction/1.NoAuction_Zscore/NoAuction_Zscore_Testing/Test_Dst_NoAuction_ZScore_CF_7.txt"
+  "BenchmarkDatasets/NoAuction/1.NoAuction_Zscore/NoAuction_Zscore_Testing/Test_Dst_NoAuction_ZScore_CF_8.txt"
+  "BenchmarkDatasets/NoAuction/1.NoAuction_Zscore/NoAuction_Zscore_Testing/Test_Dst_NoAuction_ZScore_CF_9.txt"
+  "BenchmarkDatasets/NoAuction/3.NoAuction_DecPre/NoAuction_DecPre_Training/Train_Dst_NoAuction_DecPre_CF_7.txt"
+  "BenchmarkDatasets/NoAuction/3.NoAuction_DecPre/NoAuction_DecPre_Testing/Test_Dst_NoAuction_DecPre_CF_7.txt"
+  "BenchmarkDatasets/NoAuction/3.NoAuction_DecPre/NoAuction_DecPre_Testing/Test_Dst_NoAuction_DecPre_CF_8.txt"
+  "BenchmarkDatasets/NoAuction/3.NoAuction_DecPre/NoAuction_DecPre_Testing/Test_Dst_NoAuction_DecPre_CF_9.txt"
 )
 
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -61,12 +67,12 @@ fi
 echo "BenchmarkDatasets.zip sha256 OK ($EXPECTED_ZIP_SHA)"
 
 mkdir -p "$RAW_DIR"
-for f in "${FILES[@]}"; do
+for f in "${MEMBERS[@]}"; do
   name="$(basename "$f")"
-  unzip -q -o -j "$BENCH" "$MEMBER_DIR/$f" -d "$WORK/out"
+  unzip -q -o -j "$BENCH" "$f" -d "$WORK/out"
   got="$(sha256_of "$WORK/out/$name")"
   [ "$got" = "$(expected_sha "$name")" ] || die "$name sha256 mismatch ($got)"
   mv "$WORK/out/$name" "$RAW_DIR/$name"
   echo "  $name OK"
 done
-echo "Done: 4 files in $RAW_DIR. Next: python -m src.pipeline.ingest"
+echo "Done: ${#MEMBERS[@]} files in $RAW_DIR. Next: python -m src.pipeline.ingest"

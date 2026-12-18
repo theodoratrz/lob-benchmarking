@@ -92,6 +92,17 @@ def parse_filename(path: str) -> dict:
     return {"file": name, "kind": kind, "fold": fold, "day": fold + 1 if kind == "test" else None}
 
 
+def with_normalisation(name: str, normalisation: str) -> str:
+    """
+    The same FI-2010 file in another normalisation, e.g.
+    Train_Dst_NoAuction_ZScore_CF_7.txt -> Train_Dst_NoAuction_DecPre_CF_7.txt.
+    """
+    m = _FILENAME_RE.match(os.path.basename(name))
+    if not m:
+        raise ValueError(f"not an FI-2010 file name: {name}")
+    return name.replace(f"_{m.group(3)}_CF_", f"_{normalisation}_CF_")
+
+
 def read_raw(path: str) -> np.ndarray:
     """Read one FI-2010 .txt (or .txt.gz) file into a (149, T) float64 array."""
     if path.endswith(".gz"):
@@ -133,10 +144,14 @@ def stock_ids(n: int, starts: np.ndarray) -> np.ndarray:
     return ids
 
 
-def to_frame(raw: np.ndarray, meta: dict) -> pd.DataFrame:
+def to_frame(raw: np.ndarray, meta: dict, starts: np.ndarray | None = None) -> pd.DataFrame:
     """
     Tidy frame: one row per snapshot, 144 features, 5 labels (class indices),
     and metadata columns file, kind, fold, day, stock, row, row_in_stock.
+
+    `starts`: stock segment starts found elsewhere (from the DecPre version of
+    the same file, for z-score data, whose prices cannot be compared in
+    relative terms). By default they are found from this file's mid-prices.
     """
     T = raw.shape[1]
     df = pd.DataFrame(raw[:N_FEATURES].T, columns=feature_cols())
@@ -147,7 +162,11 @@ def to_frame(raw: np.ndarray, meta: dict) -> pd.DataFrame:
     for i, h in enumerate(HORIZONS):
         df[label_col(h)] = lut[raw_labels[:, i]]
 
-    starts = stock_boundaries(mid_price(raw))
+    if starts is None:
+        starts = stock_boundaries(mid_price(raw))
+    starts = np.asarray(starts, dtype=np.int64)
+    if len(starts) != N_STOCKS or starts[0] != 0 or (np.diff(starts) <= 0).any() or starts[-1] >= T:
+        raise ValueError(f"invalid stock starts {starts.tolist()} for {T} rows")
     stock = stock_ids(T, starts)
     row = np.arange(T, dtype=np.int64)
     df["file"] = meta["file"]

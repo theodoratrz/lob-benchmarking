@@ -166,8 +166,89 @@ def test_committed_sample_is_an_exact_copy_of_the_real_data(name):
     import os
     from tests.conftest import ROOT
     full = fi2010.read_raw(real_file(name))
-    sample = fi2010.read_raw(os.path.join(ROOT, "tests", "data", "fi2010_sample", name + ".gz"))
-    starts = fi2010.stock_boundaries(fi2010.mid_price(full))
-    n = sample.shape[1] // fi2010.N_STOCKS
-    cols = np.concatenate([np.arange(s, s + n) for s in starts])
-    np.testing.assert_array_equal(sample, full[:, cols])
+    starts = fi2010.stock_boundaries(fi2010.mid_price(full))     # DecPre boundaries, for both versions
+    for version in (name, fi2010.with_normalisation(name, "ZScore")):
+        full = fi2010.read_raw(real_file(version))
+        sample = fi2010.read_raw(os.path.join(ROOT, "tests", "data", "fi2010_sample", version + ".gz"))
+        n = sample.shape[1] // fi2010.N_STOCKS
+        cols = np.concatenate([np.arange(s, s + n) for s in starts])
+        np.testing.assert_array_equal(sample, full[:, cols])
+
+
+# --- z-score files: same rows as DecPre, boundaries taken from DecPre ---------
+
+def _pair(name, source):
+    """(DecPre, z-score) arrays of one file, from data/raw or the committed sample."""
+    import os
+    from tests.conftest import ROOT
+    zname = fi2010.with_normalisation(name, "ZScore")
+    if source == "sample":
+        d = os.path.join(ROOT, "tests", "data", "fi2010_sample")
+        return fi2010.read_raw(os.path.join(d, name + ".gz")), fi2010.read_raw(os.path.join(d, zname + ".gz"))
+    return fi2010.read_raw(real_file(name)), fi2010.read_raw(real_file(zname))
+
+
+def test_with_normalisation_maps_file_names():
+    assert fi2010.with_normalisation("Train_Dst_NoAuction_ZScore_CF_7.txt", "DecPre") == \
+        "Train_Dst_NoAuction_DecPre_CF_7.txt"
+    assert fi2010.with_normalisation("Test_Dst_NoAuction_DecPre_CF_9.txt.gz", "ZScore") == \
+        "Test_Dst_NoAuction_ZScore_CF_9.txt.gz"
+
+
+@pytest.mark.parametrize("source", ["sample", "real"])
+@pytest.mark.parametrize("name", sorted(REAL_FILES))
+def test_zscore_file_has_same_rows_labels_and_stock_boundaries_as_decpre(name, source):
+    dec, z = _pair(name, source)
+    assert z.shape == dec.shape
+    np.testing.assert_array_equal(z[fi2010.N_FEATURES:], dec[fi2010.N_FEATURES:])
+    # Each LOB feature of the z-score file is one linear map of the DecPre
+    # feature over the whole file (no boundaries used), so the rows are the
+    # same snapshots in the same order.
+    fits = {}
+    for f in range(fi2010.N_LOB):
+        s, c = np.polyfit(dec[f], z[f], 1)
+        assert np.max(np.abs(z[f] - (s * dec[f] + c))) < 1e-5 * max(1.0, np.abs(z[f]).max()), f
+        fits[f] = (s, c)
+    # Boundaries found in the z-score file (prices mapped back with those fits)
+    # equal the DecPre boundaries; so do the per-stock row counts.
+    back = z[:fi2010.N_LOB].copy()
+    for f, (s, c) in fits.items():
+        back[f] = (z[f] - c) / s
+    starts_dec = fi2010.stock_boundaries(fi2010.mid_price(dec))
+    starts_z = fi2010.stock_boundaries(fi2010.mid_price(back))
+    np.testing.assert_array_equal(starts_z, starts_dec)
+    meta = fi2010.parse_filename(name)
+    rows_dec = fi2010.to_frame(dec, meta).groupby("stock").size().tolist()
+    rows_z = fi2010.to_frame(z, meta, starts=starts_dec).groupby("stock").size().tolist()
+    assert rows_z == rows_dec
+    if source == "real":
+        assert rows_dec == REAL_FILES[name]
+
+
+def test_zscore_statistics_come_from_the_days_before():
+    """
+    Pins what we found (the dataset paper does not say which data the z-score
+    mean and SD come from): each z-score file is (x - mean) / SD per feature,
+    with mean and SD (dividing by N) over all five stocks of every day before
+    it: days 1-7 for the training file and day 8, days 1-8 for day 9, days
+    1-9 for day 10. Features constant over those days are 0.
+    """
+    names = ["Train_Dst_NoAuction_DecPre_CF_7.txt", "Test_Dst_NoAuction_DecPre_CF_7.txt",
+             "Test_Dst_NoAuction_DecPre_CF_8.txt", "Test_Dst_NoAuction_DecPre_CF_9.txt"]
+    dec = {n: fi2010.read_raw(real_file(n))[:fi2010.N_FEATURES] for n in names}
+    preceding = {names[0]: names[:1], names[1]: names[:1], names[2]: names[:2], names[3]: names[:3]}
+    for n in names:
+        z = fi2010.read_raw(real_file(fi2010.with_normalisation(n, "ZScore")))[:fi2010.N_FEATURES]
+        ref = np.hstack([dec[p] for p in preceding[n]])
+        mu, sd = ref.mean(axis=1, keepdims=True), ref.std(axis=1, keepdims=True)
+        const = sd[:, 0] == 0
+        expected = (dec[n] - mu) / np.where(sd == 0, 1.0, sd)
+        assert np.abs(z[~const] - expected[~const]).max() < 5e-4, n
+        assert (z[const] == 0).all(), n
+
+
+def test_to_frame_rejects_invalid_stock_starts(raw):
+    with pytest.raises(ValueError):
+        fi2010.to_frame(raw, TRAIN_META, starts=np.array([0, 10, 5, 20, 30]))
+    with pytest.raises(ValueError):
+        fi2010.to_frame(raw, TRAIN_META, starts=np.array([0, 10, 20]))
