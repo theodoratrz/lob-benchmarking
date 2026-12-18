@@ -11,7 +11,6 @@ dependencies = [
     "pandas>=2.2,<3",          # PySpark does not fully support pandas 3
     "numpy>=2.0,<3",
     "pyarrow>=15",
-    "torch>=2.6",
     "scikit-learn>=1.5",
     "xgboost>=3.0",
     "lightgbm>=4.5",
@@ -24,9 +23,25 @@ dev = [
     "pytest>=8",
     "snakemake>=9",
 ]
+# Exactly one torch build. "cpu" (default) comes from the PyTorch CPU wheel
+# index: used on macOS, in CI and in the Docker image. "cuda" is the PyPI build
+# (CUDA on Linux), for the GPU runs on Colab:
+#   uv sync --frozen --no-default-groups --group dev --group cuda
+cpu = ["torch==2.16.0"]
+cuda = ["torch==2.16.0"]
 
 [tool.uv]
 package = false
+default-groups = ["dev", "cpu"]
+conflicts = [[{ group = "cpu" }, { group = "cuda" }]]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", group = "cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
