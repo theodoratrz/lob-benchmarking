@@ -22,11 +22,13 @@ split:
 
 runtime:
   threads: 4            # Spark local[threads], torch, XGBoost, LightGBM
+  min_free_gb: 10        # the workflow refuses to start with less free disk
 
 spark:
   app_name: LOB-Benchmark
   executor_memory: 4g
   driver_memory: 4g
+  local_dir: data/tmp/spark   # scratch space, gitignored; cleaned per session
 
 results_dir: results/full
 horizons: [1, 2, 3, 5, 10]

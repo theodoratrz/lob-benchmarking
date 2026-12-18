@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from src import fi2010
 from src.classical import common
-from src.utils import build_spark
+from src.utils import build_spark, stop_spark
 
 
 def fit_predict(cfg: dict, params: dict, horizon: int, seed: int, out_dir: str) -> dict:
@@ -33,7 +33,7 @@ def fit_predict(cfg: dict, params: dict, horizon: int, seed: int, out_dir: str) 
                                   model]).fit(train)
         pred = common.to_sorted_pandas(fitted.transform(test).select(common.KEYS + [label, "prediction"]))
     finally:
-        spark.stop()
+        stop_spark(spark)
     return {"keys": pred[common.KEYS], "y_true": pred[label].to_numpy(),
             "y_pred": pred["prediction"].to_numpy().astype(int),
             "info": {"class_weights": weights, "n_train": int(len(y_train))}}

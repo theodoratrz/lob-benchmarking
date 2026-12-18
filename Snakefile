@@ -10,6 +10,7 @@
 # runs one model at a time (results do not depend on --cores).
 
 import os
+import shutil
 
 CLASSICAL = ["logistic", "xgboost", "lightgbm"]
 DEEP = ["cnn_lstm", "deeplob_inspired", "deeplob"]
@@ -18,6 +19,28 @@ CONFIG_FILE = workflow.overwrite_configfiles[0] if workflow.overwrite_configfile
 RESULTS = config["results_dir"]
 STORE_MANIFEST = os.path.join(config["data"]["processed_dir"], "fi2010_manifest.json")
 THREADS = config["runtime"]["threads"]
+
+MIN_FREE_GB = config["runtime"].get("min_free_gb", 10)
+SPARK_LOCAL_DIR = config["spark"].get("local_dir", "data/tmp/spark")
+
+
+def check_free_space():
+    free_gb = shutil.disk_usage(".").free / 1e9
+    if free_gb < MIN_FREE_GB:
+        raise WorkflowError(
+            f"Only {free_gb:.1f} GB free on the disk holding {os.getcwd()}; this workflow "
+            f"needs at least {MIN_FREE_GB} GB (runtime.min_free_gb in {CONFIG_FILE}). "
+            "Spark writes shuffle files during training and fails partway when the disk fills. "
+            "Free some space and rerun."
+        )
+
+
+# Runs before any job, including on a dry run.
+check_free_space()
+
+onstart:
+    # Scratch folders left behind by runs that crashed before cleaning up.
+    shutil.rmtree(SPARK_LOCAL_DIR, ignore_errors=True)
 
 
 def run_dirs(models):

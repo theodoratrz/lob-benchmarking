@@ -7,8 +7,25 @@
   and Docker image use OpenJDK 21).
 - All Python packages are locked with hashes in `uv.lock`
   (uv 0.13.17). Create the environment with `uv sync --frozen`.
-- PyTorch comes from PyPI: CPU/MPS build on macOS, CUDA 13 build on Linux
-  x86-64. The CUDA build needs NVIDIA driver 580 or newer.
+- PyTorch 2.16.0 is locked in two variants, as dependency groups that
+  exclude each other:
+  - `cpu` (default): the PyTorch CPU wheel index (`2.16.0+cpu` on Linux, the
+    standard build on macOS). Used on macOS, in CI and in the Docker image.
+  - `cuda`: the PyPI build, CUDA 13 on Linux x86-64, which needs NVIDIA
+    driver 580 or newer. For Colab:
+    `uv sync --frozen --no-default-groups --group dev --group cuda`, then run
+    commands with `uv run --no-sync` (a plain `uv run` would switch back to
+    the default `cpu` group).
+- Spark's scratch space (`spark.local.dir`, and the JVM and Python temp
+  folders of a Spark process) is `data/tmp/spark/` (gitignored), one
+  subfolder per session, deleted when the session stops; the workflow clears
+  any leftovers at start.
+- The workflow refuses to start with less than `runtime.min_free_gb` of free
+  disk (10 GB for the full config): a full disk made a Spark run fail partway
+  with a shuffle-write error.
+- In the Linux image, Spark's ML (logistic regression) logs that it cannot
+  load a native BLAS and uses its Java implementation. This is one of the
+  platform differences below.
 
 ## Seeds and determinism
 
@@ -52,9 +69,10 @@ models that use randomness. This passes on macOS (Apple M4, CPU).
 ## Colab (deep models on a T4)
 
 1. Clone the repository at the commit to be run.
-2. Install uv and run `uv sync --frozen`: same Python (3.12, downloaded by
-   uv), same torch 2.16.0 (PyPI CUDA 13 wheel) and other packages as
-   `uv.lock`.
+2. Install uv and run
+   `uv sync --frozen --no-default-groups --group dev --group cuda`: same
+   Python (3.12, downloaded by uv), torch 2.16.0 (PyPI CUDA 13 wheel) and the
+   other packages as `uv.lock`. Run everything with `uv run --no-sync`.
 3. Check `nvidia-smi` reports driver 580 or newer; otherwise stop (the
    locked torch cannot use the GPU).
 4. Install Java (`apt-get install openjdk-21-jre-headless`) for the Spark

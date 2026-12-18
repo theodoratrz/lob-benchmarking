@@ -28,7 +28,7 @@ from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
 from src import fi2010
-from src.utils import build_spark, load_config
+from src.utils import build_spark, stop_spark, load_config
 
 
 def sha256(path: str) -> str:
@@ -110,7 +110,7 @@ def main() -> None:
     try:
         ingest(cfg, spark)
     finally:
-        spark.stop()
+        stop_spark(spark)
 
 
 if __name__ == "__main__":

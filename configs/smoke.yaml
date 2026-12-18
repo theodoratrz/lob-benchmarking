@@ -21,11 +21,13 @@ split:
 
 runtime:
   threads: 2
+  min_free_gb: 2        # the workflow refuses to start with less free disk
 
 spark:
   app_name: LOB-Benchmark-smoke
   executor_memory: 1g
   driver_memory: 1g
+  local_dir: data/tmp/spark   # scratch space, gitignored; cleaned per session
 
 results_dir: results/smoke
 horizons: [1, 10]
