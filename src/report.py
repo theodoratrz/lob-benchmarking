@@ -37,8 +37,7 @@ MODELS = {
     "xgboost": ("XGBoost", "#f47230", "s"),
     "lightgbm": ("LightGBM", "#00b894", "^"),
     "cnn_lstm": ("CNN-LSTM", "#f2a600", "D"),
-    "deeplob_inspired": ("DeepLOB-inspired", "#ee7fac", "v"),
-    "deeplob": ("DeepLOB (paper architecture)", "#008a17", "P"),
+    "deeplob": ("DeepLOB", "#008a17", "P"),
 }
 INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 BLUES = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]

@@ -47,6 +47,9 @@ models:
     seeds: [0, 1]
     # num_workers > 0 here exercises seeded DataLoader workers.
     params: {T: 10, lr: 0.001, epochs: 2, patience: 2, batch_size: 64, num_workers: 2}
-  deeplob_inspired:
+  deeplob:
+    # The paper's training setup on a short window (the sample is too small for T = 100).
     seeds: [0, 1]
-    params: {T: 10, lr: 0.001, epochs: 2, patience: 2, batch_size: 64, num_workers: 0}
+    params: {T: 10, lr: 0.01, adam_eps: 1.0, batch_size: 32, epochs: 2, patience: 2,
+             monitor: val_accuracy, class_weighted: false, label_smoothing: 0.0,
+             lr_schedule: none, num_workers: 0}

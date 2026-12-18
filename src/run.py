@@ -31,7 +31,7 @@ MODELS = {
     "xgboost": ("src.classical.xgb", None),
     "lightgbm": ("src.classical.lgbm", None),
     "cnn_lstm": ("src.deep.cnn_lstm", "CNNLSTM"),
-    "deeplob_inspired": ("src.deep.deeplob_inspired", "DeepLOBInspired"),
+    "deeplob": ("src.deep.deeplob", "DeepLOB"),
 }
 
 

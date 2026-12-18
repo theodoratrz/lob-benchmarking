@@ -13,7 +13,7 @@ import os
 import shutil
 
 CLASSICAL = ["logistic", "xgboost", "lightgbm"]
-DEEP = ["cnn_lstm", "deeplob_inspired", "deeplob"]
+DEEP = ["cnn_lstm", "deeplob"]
 
 CONFIG_FILE = workflow.overwrite_configfiles[0] if workflow.overwrite_configfiles else "configs/full.yaml"
 RESULTS = config["results_dir"]
@@ -47,7 +47,7 @@ def run_dirs(models):
     return [
         f"{RESULTS}/runs/{m}/h{h}/seed{s}"
         for m in models if m in config["models"]
-        for h in config["horizons"]
+        for h in config["models"][m].get("horizons", config["horizons"])
         for s in config["models"][m]["seeds"]
     ]
 

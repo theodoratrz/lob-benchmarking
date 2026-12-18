@@ -18,8 +18,8 @@ from tests.conftest import ROOT
 
 pytestmark = pytest.mark.smoke
 
-MODELS = ["logistic", "xgboost", "lightgbm", "cnn_lstm", "deeplob_inspired"]
-STOCHASTIC = {"xgboost", "lightgbm", "cnn_lstm", "deeplob_inspired"}
+MODELS = ["logistic", "xgboost", "lightgbm", "cnn_lstm", "deeplob"]
+STOCHASTIC = {"xgboost", "lightgbm", "cnn_lstm", "deeplob"}
 VOLATILE = {"train_seconds", "environment"}   # timings and timestamps differ by design
 
 
