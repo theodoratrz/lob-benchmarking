@@ -1,5 +1,11 @@
 # LOB-Benchmarking
 
+> **Results retracted (December 2026).** The numbers, plots and claims below
+> came from runs that chose deep-model checkpoints on the test set, mislabelled
+> the horizons and the up/down classes, and were typed in by hand; they cannot
+> be traced to any run and should not be used. This README is being rewritten
+> on the `repro` branch; regenerated results live under `results/full/`.
+
 Benchmarking classical and deep learning architectures for **short-term mid-price direction prediction** on high-frequency limit order book (LOB) data.
 
 This project compares five models across four prediction horizons (k=1,3,5,10) using the **FI-2010** dataset, demonstrating that specialised deep learning architectures (DeepLOB) substantially outperform classical ML baselines on directional classification tasks.
