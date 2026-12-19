@@ -1,4 +1,4 @@
-# Full benchmark on FI-2010 (NoAuction, z-score, fold 7).
+# Full benchmark on FI-2010 (NoAuction, fold 7, z-scored with training-day statistics).
 # One file drives the whole workflow: snakemake --configfile configs/full.yaml
 
 name: full
@@ -6,17 +6,25 @@ name: full
 data:
   raw_dir: data/raw
   processed_dir: data/processed/full
-  # Train on days 1-7, test on days 8, 9, 10 (one file each).
-  # Z-score files, as used by the DeepLOB paper. Stock boundaries are found on
-  # the DecPre version of each file (same rows; z-scored prices hide the jump
-  # between stocks). Each z-score file is normalised with the mean and SD of
-  # all days before it (tests/test_fi2010.py), so test days use no test data.
-  stock_boundaries_from: DecPre
+  # Train on days 1-7, test on days 8, 9, 10 (one file each). Read from the
+  # DecPre files (stock boundaries are found on their prices) and z-scored
+  # here, every file with the mean and SD of the training days 1-7, all
+  # stocks pooled. This reproduces the published z-score training file and
+  # test day 8, which ingest checks; the published files for days 9 and 10
+  # use days 1-8 and 1-9 instead (configs/published_zscore.yaml), so for
+  # those two days this is our own normalisation.
   files:
-    - Train_Dst_NoAuction_ZScore_CF_7.txt
-    - Test_Dst_NoAuction_ZScore_CF_7.txt
-    - Test_Dst_NoAuction_ZScore_CF_8.txt
-    - Test_Dst_NoAuction_ZScore_CF_9.txt
+    - Train_Dst_NoAuction_DecPre_CF_7.txt
+    - Test_Dst_NoAuction_DecPre_CF_7.txt
+    - Test_Dst_NoAuction_DecPre_CF_8.txt
+    - Test_Dst_NoAuction_DecPre_CF_9.txt
+  normalisation:
+    method: zscore
+    stats_from: [Train_Dst_NoAuction_DecPre_CF_7.txt]
+    check_against:
+      Train_Dst_NoAuction_DecPre_CF_7.txt: Train_Dst_NoAuction_ZScore_CF_7.txt
+      Test_Dst_NoAuction_DecPre_CF_7.txt: Test_Dst_NoAuction_ZScore_CF_7.txt
+    check_tolerance: 5.0e-4   # z units; the files are printed with 8 significant digits
 
 split:
   # Per stock, the last 20% of training rows are validation (~ last 1.4 of 7 days).
@@ -36,6 +44,9 @@ spark:
   local_dir: data/tmp/spark   # scratch space, gitignored; cleaned per session
 
 results_dir: results/full
+report_note: >-
+  Data: FI-2010, no auction, fold 7, z-scored with the statistics of training days 1-7
+  (days 9 and 10: our own normalisation; see docs/REPRODUCIBILITY.md).
 horizons: [1, 2, 3, 5, 10]
 
 models:

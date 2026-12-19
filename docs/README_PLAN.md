@@ -11,22 +11,30 @@ check in this repository, with the machine named.
   outputs) and the deep-model numbers were leaked: checkpoints were selected
   on the test set. The horizons were also mislabelled and up/down swapped.
 - Everything was rerun from scratch with the workflow in this repository, on
-  the **z-score** version of FI-2010 (see Data). No hyperparameter was tuned.
+  FI-2010 z-scored with the training days' statistics (see Data). No
+  hyperparameter was tuned.
 - How the new numbers differ: a table of retracted vs new macro F1, built
-  from `git show e07b49e^:results/metrics.csv` and the z-score
-  `results/full/summary.csv`, with the old horizon columns relabelled to what
-  they appear to be (old "1, 3, 5, 10" vs new k = 1, 2, 3, 5: the DecPre
-  classical runs of 8bbcce4 matched them that way). Say plainly that this
-  mapping is inferred from the numbers. The DecPre classical results remain
-  in git at 8bbcce4; they are not shown as results.
+  from `git show e07b49e^:results/metrics.csv` and `results/full/summary.csv`,
+  with the old horizon columns relabelled to what they appear to be (old
+  "1, 3, 5, 10" vs new k = 1, 2, 3, 5: the DecPre classical runs of 8bbcce4
+  matched them that way). Say plainly that this mapping is inferred from the
+  numbers. The DecPre classical results remain in git at 8bbcce4; they are not
+  shown as results.
 
 ## Results
 
-- Classical table: `results/full/summary.md` from the z-score runs (logistic
-  regression, XGBoost, LightGBM; k = 1, 2, 3, 5, 10; mean ± sample SD over
-  seeds; Apple M4 CPU), and the two plots in `results/full/plots/`.
+- Main classical table: `results/full/summary.md` (logistic regression,
+  XGBoost, LightGBM; k = 1, 2, 3, 5, 10; mean ± sample SD over seeds; Apple M4
+  CPU; data z-scored with training-day statistics), and the two plots in
+  `results/full/plots/`.
 - Deep table (after the Colab runs): DeepLOB and CNN-LSTM, k = 1, 2, 5, three
   seeds, Colab T4, from the same report.
+- Secondary table, clearly labelled **"published rolling-normalised files"**:
+  `results/published_zscore/summary.md`, the same classical models on the
+  published z-score files as they are. Describe the effect on days 9 and 10:
+  per-test-day macro F1 of both tables (from the committed predictions), with
+  the tree models' collapse on days 9 and 10 and the match on day 8, and why
+  (rolling statistics: days 1-8 and 1-9 instead of the training days).
 - Headline metric: macro F1. Per-class F1 in the plot.
 
 ## Data
@@ -34,14 +42,25 @@ check in this repository, with the machine named.
 - FI-2010 from Fairdata (CC BY 4.0, BigDataFinance), manual browser download
   (proof-of-work challenge), checked by `fetch_data.sh` against the published
   sha256 of `BenchmarkDatasets.zip` and per-file checksums.
-- Z-score files for every model, as in the DeepLOB paper; DecPre files only
-  to locate the stocks. Summarise `docs/REPRODUCIBILITY.md` "Data and
-  normalisation": what is verified (same rows; statistics from all earlier
-  days, all stocks pooled, so test days use no test data) and what is not
-  (inferred from the files, not stated by the authors; validation rows enter
-  the training-file statistics).
+- Normalisation: z-score, as in the DeepLOB paper, computed by us from the
+  DecPre files with the mean and SD of training days 1-7, all stocks pooled,
+  for all four files. Say that **days 9 and 10 are our own normalisation**
+  and how it was checked: the same code reproduces the published z-score
+  training file and test day 8 to within 5e-4 (checked at every ingest, and
+  in the tests); no published file normalises days 9 and 10 with training-day
+  statistics. Summarise `docs/REPRODUCIBILITY.md` "Data and normalisation":
+  what the published files use (rolling statistics, inferred from the files,
+  not stated by the authors), and that validation rows enter the training
+  statistics.
 - Validation split: last 20% of each stock's training rows, gap T-1 + 10;
   approximates the last 1.4 days (day boundaries are not recoverable).
+
+## Workflow
+
+- Two steps (ingest, then models); why (the Snakemake `ancient()` problem),
+  and the three safeguards: runs stop without a store, the report refuses
+  runs on other data, the end-of-run check. Commands from
+  `docs/REPRODUCIBILITY.md` "Workflow".
 
 ## Labels (decided)
 

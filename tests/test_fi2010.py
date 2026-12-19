@@ -252,3 +252,38 @@ def test_to_frame_rejects_invalid_stock_starts(raw):
         fi2010.to_frame(raw, TRAIN_META, starts=np.array([0, 10, 5, 20, 30]))
     with pytest.raises(ValueError):
         fi2010.to_frame(raw, TRAIN_META, starts=np.array([0, 10, 20]))
+
+
+# --- our z-score normalisation (configs/full.yaml) -----------------------------
+
+def test_apply_zscore_uses_given_statistics_and_zeroes_constant_features(raw):
+    raw = raw.copy()
+    raw[50] = 3.0                                   # a constant feature
+    mean, sd = fi2010.zscore_stats([raw])
+    z = fi2010.apply_zscore(raw, mean, sd)
+    keep = sd > 0
+    np.testing.assert_allclose(z[:fi2010.N_FEATURES][keep].mean(axis=1), 0.0, atol=1e-9)
+    np.testing.assert_allclose(z[:fi2010.N_FEATURES][keep].std(axis=1), 1.0, atol=1e-9)
+    assert (z[50] == 0).all()
+    np.testing.assert_array_equal(z[fi2010.N_FEATURES:], raw[fi2010.N_FEATURES:])
+
+
+def test_own_zscore_reproduces_published_training_file_and_day_8_but_not_days_9_10():
+    """
+    configs/full.yaml z-scores every file with the training days' (1-7)
+    statistics. That reproduces the published z-score training file and test
+    day 8; the published days 9 and 10 use days 1-8 and 1-9, so ours differ
+    there (our own normalisation for those two days).
+    """
+    names = ["Train_Dst_NoAuction_DecPre_CF_7.txt", "Test_Dst_NoAuction_DecPre_CF_7.txt",
+             "Test_Dst_NoAuction_DecPre_CF_8.txt", "Test_Dst_NoAuction_DecPre_CF_9.txt"]
+    dec = {n: fi2010.read_raw(real_file(n)) for n in names}
+    mean, sd = fi2010.zscore_stats([dec[names[0]]])
+    for n in names:
+        ours = fi2010.apply_zscore(dec[n], mean, sd)
+        published = fi2010.read_raw(real_file(fi2010.with_normalisation(n, "ZScore")))
+        diff = np.abs(ours[:fi2010.N_FEATURES] - published[:fi2010.N_FEATURES]).max()
+        if n in names[:2]:
+            assert diff < 5e-4, (n, diff)
+        else:
+            assert diff > 1e-2, (n, diff)

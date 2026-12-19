@@ -179,6 +179,29 @@ def to_frame(raw: np.ndarray, meta: dict, starts: np.ndarray | None = None) -> p
     return df
 
 
+def zscore_stats(raws: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Mean and SD (dividing by N) of each of the 144 features over all
+    snapshots of the given files, all stocks pooled: the statistics the
+    published FI-2010 z-score files use (Ntakaris et al., Eq. 5; which data
+    they cover is checked in tests/test_fi2010.py).
+    """
+    x = np.hstack([r[:N_FEATURES] for r in raws])
+    return x.mean(axis=1), x.std(axis=1)
+
+
+def apply_zscore(raw: np.ndarray, mean: np.ndarray, sd: np.ndarray) -> np.ndarray:
+    """
+    Copy of `raw` with the 144 features z-scored with the given statistics;
+    labels unchanged. Features with SD 0 become 0, as in the published files.
+    """
+    out = raw.copy()
+    safe = np.where(sd == 0, 1.0, sd)
+    out[:N_FEATURES] = (raw[:N_FEATURES] - mean[:, None]) / safe[:, None]
+    out[:N_FEATURES][sd == 0] = 0.0
+    return out
+
+
 def split_gap(max_T: int, max_horizon: int = max(HORIZONS)) -> int:
     """Rows dropped between train and val: at least T-1 plus the label horizon."""
     return max_T - 1 + max_horizon

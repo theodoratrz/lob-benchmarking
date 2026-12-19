@@ -1,4 +1,4 @@
-"""Ingest takes stock boundaries for z-score files from their DecPre twins."""
+"""Ingest: stock boundaries from DecPre twins; our z-score normalisation and its check."""
 import numpy as np
 import pytest
 
@@ -37,3 +37,27 @@ def test_twin_with_other_labels_or_shape_is_rejected(tmp_path):
         boundaries_from_twin(str(tmp_path), "Train_Dst_NoAuction_ZScore_CF_7.txt", dec[:, :-1], "DecPre")
     with pytest.raises(FileNotFoundError):
         boundaries_from_twin(str(tmp_path), "Test_Dst_NoAuction_ZScore_CF_8.txt", dec, "DecPre")
+
+
+def test_normalise_checks_against_published_files(tmp_path):
+    pytest.importorskip("pyspark")
+    from src.pipeline.ingest import normalise
+
+    train = make_raw(seg_sizes=(30, 40, 50, 60, 70))
+    test = make_raw(seg_sizes=(10, 10, 10, 10, 10), seed=1)
+    mean, sd = fi2010.zscore_stats([train])
+    _write(tmp_path / "Train_Dst_NoAuction_ZScore_CF_7.txt", fi2010.apply_zscore(train, mean, sd))
+    cfg = {"data": {"raw_dir": str(tmp_path), "normalisation": {
+        "method": "zscore", "stats_from": ["Train_Dst_NoAuction_DecPre_CF_7.txt"],
+        "check_against": {"Train_Dst_NoAuction_DecPre_CF_7.txt": "Train_Dst_NoAuction_ZScore_CF_7.txt"},
+        "check_tolerance": 1e-5}}}
+    raws = {"Train_Dst_NoAuction_DecPre_CF_7.txt": train, "Test_Dst_NoAuction_DecPre_CF_7.txt": test}
+    out, record = normalise(cfg, raws)
+    expected = (test[:fi2010.N_FEATURES] - mean[:, None]) / np.where(sd == 0, 1, sd)[:, None]
+    np.testing.assert_allclose(out["Test_Dst_NoAuction_DecPre_CF_7.txt"][:fi2010.N_FEATURES], expected)
+    assert record["checks"][0]["max_abs_difference"] < 1e-5 and record["stats_rows"] == train.shape[1]
+
+    # Statistics from the wrong data: the check against the published file fails.
+    cfg["data"]["normalisation"]["stats_from"] = ["Test_Dst_NoAuction_DecPre_CF_7.txt"]
+    with pytest.raises(ValueError, match="differs from"):
+        normalise(cfg, raws)

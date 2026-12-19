@@ -27,49 +27,84 @@
   load a native BLAS and uses its Java implementation. This is one of the
   platform differences below.
 
+## Workflow
+
+Two steps per config; the data store is built on its own first:
+
+    bash fetch_data.sh <downloaded zip>                                   # once: verify and extract
+    uv run snakemake ingest --cores 4 --configfile configs/full.yaml      # 1. data store
+    uv run snakemake classical --cores 4 --configfile configs/full.yaml   # 2. models + report
+    uv run snakemake deep --cores 4 --configfile configs/full.yaml        #    (GPU, Colab)
+
+Training runs do not depend on the store in Snakemake's job graph, so a
+rebuilt store never silently redoes or skips runs. Instead:
+
+- a run stops at once if the store is missing, and records the sha256 of the
+  store's manifest in its `metrics.json`;
+- the report refuses any run made on other data than the current store, and
+  lists those runs (delete them and rerun step 2);
+- at the end of every invocation the workflow checks that everything that
+  was requested exists (and, for `classical` and `deep`, that the report was
+  rewritten by this invocation), and fails otherwise.
+
+The last check exists because Snakemake 9.27.2 finished with exit status 0
+after doing only the ingest: with the runs' store input marked `ancient()`,
+once the store had to be rebuilt it dropped every run and the report from the
+job graph. This was reproduced in a toy workflow, which also showed the check
+turning that case into a failure.
+
 ## Data and normalisation
 
-All models use the **z-score** version of FI-2010 (no auction periods, fold
-7: train on days 1-7, test on days 8, 9 and 10), as the DeepLOB paper did.
-`fetch_data.sh` also extracts the **DecPre** (decimal precision) version of
-the same four files, only to locate the five stocks in each file: z-scored
-prices can be negative and hide the 5% mid-price jump between stocks, so the
-stock boundaries are found on the DecPre file and applied to its z-score
-twin (`data.stock_boundaries_from: DecPre`). Ingest refuses a pair whose
-shapes or labels differ.
+All models use FI-2010 without auction periods, fold 7 (train on days 1-7,
+test on days 8, 9 and 10), **z-score normalised** as in the DeepLOB paper,
+but normalised here (`configs/full.yaml`, `data.normalisation`): the DecPre
+(decimal precision) files are read, their stock boundaries are found on
+their own prices, and every file is z-scored per feature with the mean and SD
+(dividing by N) of all snapshots of the training file (days 1-7), all five
+stocks pooled. Features with SD 0 become 0.
 
-Verified on the official files (`tests/test_fi2010.py`; the first two also
-run on the committed sample, in CI):
+Why not the published z-score files as they are: they are normalised with
+rolling statistics (see below), so test days 9 and 10 are on a different
+scale from the training data. On those two days the tree models collapse
+(XGBoost and LightGBM fall to about 0.21 macro F1 at k = 1, against about
+0.54 on DecPre data, while day 8 matches); the runs on the published files
+are kept as a secondary table (`configs/published_zscore.yaml`,
+`results/published_zscore/`).
 
-- Each z-score file has the same rows as its DecPre twin, in the same order:
-  same shape, identical label rows, and every LOB feature is one linear map
-  of the DecPre feature over the whole file. Stock boundaries found in the
-  z-score file (prices mapped back) equal the DecPre boundaries, and the
-  per-stock row counts are identical.
-- Which data the z-score statistics come from. The dataset paper (Ntakaris et
-  al., arXiv:1705.03233 v5, Sec. 3.4, Eq. 5) defines the z-score per feature
-  but does not say over which data the mean and SD are taken. In the files,
-  each z-score file equals (x - mean) / SD for every feature (to within
-  2.3e-4 in z units, consistent with the printed precision of the files),
-  with the mean and SD (dividing by N) of all five stocks pooled over every
-  day before it: days 1-7 for the training file and for test day 8, days 1-8
-  for day 9, days 1-9 for day 10. Features that are constant over those days
-  (9 of the 104 engineered features) are 0.
+**Checked.** Ingest compares our result with the published z-score
+training file and test day 8, which use the same days 1-7 statistics, and
+stops if any value differs by more than 5e-4 (z units); the differences are
+recorded in the store manifest. For **days 9 and 10 the normalisation is our
+own**: no published file uses training-day statistics for them, so the only
+check is that the same code reproduces the other two files.
+`tests/test_fi2010.py` repeats this on the full files (and shows that ours
+differ from the published days 9 and 10, as expected).
+
+**What the published z-score files use** (verified on the official files in
+`tests/test_fi2010.py`; the dataset paper, Ntakaris et al.,
+arXiv:1705.03233 v5, Sec. 3.4, Eq. 5, defines the z-score per feature but not
+over which data): each file equals (x - mean) / SD for every feature, to
+within 2.3e-4 in z units (consistent with the files' printed precision),
+with the mean and SD of all five stocks pooled over every day before it:
+days 1-7 for the training file and day 8, days 1-8 for day 9, days 1-9 for
+day 10. Features constant over those days (9 of the 104 engineered features)
+are 0. Each published z-score file also has the same rows as its DecPre twin
+(same shape, identical labels, every LOB feature a linear map of the DecPre
+one, identical stock boundaries and per-stock row counts; also checked on
+the committed sample in CI).
 
 What this does and does not show:
 
-- Test days are normalised only with earlier days, so the test set does not
-  leak into its own normalisation. Our validation rows (the last 20% of each
-  stock's training rows) are part of the days 1-7 statistics used for the
-  training file, so validation data does enter the normalisation of the
-  training data; this affects model selection only, not the test set.
-- The statistics are inferred by matching the DecPre files, not read from a
-  description by the authors. DecPre is itself a rescaling of the raw data,
-  so this cannot tell whether the authors computed them on raw prices; a
-  linear rescaling gives the same z-scores either way.
-- The test checks the means and SDs against DecPre data, which is printed
-  with 8 significant digits; it cannot distinguish statistics that agree to
-  that precision.
+- In both versions, test days are normalised only with earlier days, so the
+  test set does not leak into its own normalisation. Our validation rows
+  (the last 20% of each stock's training rows) are part of the days 1-7
+  statistics, so validation data enters the normalisation of the training
+  data; this affects model selection only, not the test set.
+- The published statistics are inferred by matching the DecPre files, not
+  read from a description by the authors. DecPre is itself a rescaling of the
+  raw data; a linear rescaling gives the same z-scores either way.
+- The checks work at the precision the files are printed with (8 significant
+  digits); they cannot tell apart statistics that agree to that precision.
 
 ## Seeds and determinism
 

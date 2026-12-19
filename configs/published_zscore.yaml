@@ -1,0 +1,56 @@
+# Secondary table: the classical models on the published, rolling-normalised
+# z-score files (fold 7). Same models, seeds and split as configs/full.yaml.
+#   uv run snakemake ingest --cores 4 --configfile configs/published_zscore.yaml
+#   uv run snakemake classical --cores 4 --configfile configs/published_zscore.yaml
+
+name: published_zscore
+
+data:
+  raw_dir: data/raw
+  processed_dir: data/processed/published_zscore
+  # The published z-score files as they are. Each is normalised with the
+  # statistics of every day before it (rolling): days 1-7 for the training
+  # file and day 8, days 1-8 for day 9, days 1-9 for day 10. Stock boundaries
+  # come from the DecPre twins (same rows, checked by ingest).
+  stock_boundaries_from: DecPre
+  files:
+    - Train_Dst_NoAuction_ZScore_CF_7.txt
+    - Test_Dst_NoAuction_ZScore_CF_7.txt
+    - Test_Dst_NoAuction_ZScore_CF_8.txt
+    - Test_Dst_NoAuction_ZScore_CF_9.txt
+
+split:
+  # Per stock, the last 20% of training rows are validation (~ last 1.4 of 7 days).
+  val_frac: 0.2
+  # Gap between train and val = max_T - 1 + largest horizon (10 events).
+  # Kept equal to configs/full.yaml (DeepLOB: T=100) so the splits are identical.
+  max_T: 100
+
+runtime:
+  threads: 4            # Spark local[threads], torch, XGBoost, LightGBM
+  min_free_gb: 10        # the workflow refuses to start with less free disk
+
+spark:
+  app_name: LOB-Benchmark
+  executor_memory: 4g
+  driver_memory: 4g
+  local_dir: data/tmp/spark   # scratch space, gitignored; cleaned per session
+
+results_dir: results/published_zscore
+report_note: >-
+  Data: the published FI-2010 z-score files (no auction, fold 7), rolling-normalised: test days 9
+  and 10 use the statistics of days 1-8 and 1-9, not of the training days. Secondary table.
+horizons: [1, 2, 3, 5, 10]
+
+models:
+  logistic:
+    # Spark L-BFGS has no randomness, so one run per horizon.
+    seeds: [0]
+    params: {max_iter: 100, reg_param: 0.01, elastic_net_param: 0.0}
+  xgboost:
+    seeds: [0, 1, 2]
+    params: {n_estimators: 300, max_depth: 6, learning_rate: 0.05, subsample: 0.8, colsample_bytree: 0.8}
+  lightgbm:
+    seeds: [0, 1, 2]
+    params: {n_estimators: 300, max_depth: -1, learning_rate: 0.05, num_leaves: 63,
+             feature_fraction: 0.8, bagging_fraction: 0.8, bagging_freq: 5}
