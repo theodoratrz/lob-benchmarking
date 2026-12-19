@@ -10,6 +10,7 @@ metrics.json, and the run must have been made on the current data store
     runs.csv                 one row per run
     summary.csv              per model and horizon: n seeds, mean and SD
     summary.md               macro F1 table (mean ± SD, n) for the README
+    summary_by_day.csv/.md   macro F1 on each test day (8, 9, 10) separately
     plots/macro_f1_by_horizon.png
     plots/f1_by_class.png
 """
@@ -29,7 +30,7 @@ import pandas as pd  # noqa: E402
 import yaml  # noqa: E402
 from sklearn.metrics import f1_score  # noqa: E402
 
-from src.fi2010 import CLASS_NAMES, HORIZONS  # noqa: E402
+from src.fi2010 import CLASS_NAMES, HORIZONS, parse_filename  # noqa: E402
 
 # Fixed display order and colours: colour follows the model, never its rank.
 # Categorical slots 1-6 of the reference palette (validated: CVD dE >= 11.8).
@@ -62,6 +63,11 @@ def load_runs(results_dir: str, manifest_sha256: str | None = None) -> pd.DataFr
             raise ValueError(f"{path}: metrics.json does not match predictions.parquet")
         if manifest_sha256 is not None and m.get("data_manifest_sha256") != manifest_sha256:
             stale.append(os.path.dirname(path))
+        # Macro F1 on each test day separately (one test file per day).
+        day = pred["file"].map(lambda f: parse_filename(f)["day"])
+        by_day = {f"macro_f1_day{d}": float(f1_score(g["y_true"], g["y_pred"], labels=[0, 1, 2],
+                                                    average="macro", zero_division=0))
+                  for d, g in pred.groupby(day)}
         env = m["environment"]
         rows.append({
             "model": m["model"], "horizon": m["horizon_events"], "seed": m["seed"],
@@ -70,6 +76,7 @@ def load_runs(results_dir: str, manifest_sha256: str | None = None) -> pd.DataFr
             "machine": env.get("gpu") or env.get("processor"), "device": m["info"].get("device", "cpu"),
             "git_commit": env.get("git_commit"), "git_dirty": env.get("git_dirty"),
             "run_dir": os.path.dirname(path),
+            **by_day,
         })
     if stale:
         raise ValueError(
@@ -92,6 +99,33 @@ def summarise(runs: pd.DataFrame) -> pd.DataFrame:
         out[f"{m}_mean"] = g[m].mean()
         out[f"{m}_sd"] = g[m].std(ddof=1)        # NaN when n = 1
     return out.reset_index()
+
+
+def summarise_by_day(runs: pd.DataFrame) -> pd.DataFrame:
+    """Macro F1 per test day: mean and sample SD over seeds, per model and horizon."""
+    days = sorted(c for c in runs.columns if c.startswith("macro_f1_day"))
+    g = runs.groupby(["model", "horizon"], sort=False)
+    out = g.agg(n_seeds=("seed", "nunique"))
+    for c in days:
+        out[f"{c}_mean"] = g[c].mean()
+        out[f"{c}_sd"] = g[c].std(ddof=1)
+    return out.reset_index()
+
+
+def markdown_by_day(by_day: pd.DataFrame) -> str:
+    days = sorted({c[len("macro_f1_day"):-len("_mean")] for c in by_day.columns if c.endswith("_mean")}, key=int)
+    lines = ["| Model | k | " + " | ".join(f"day {d}" for d in days) + " |",
+             "|---|---" + "|---" * len(days) + "|"]
+    for model in [m for m in MODELS if m in set(by_day["model"])]:
+        for _, r in by_day[by_day["model"] == model].sort_values("horizon").iterrows():
+            cells = []
+            for d in days:
+                sd = r[f"macro_f1_day{d}_sd"]
+                cells.append(f"{r[f'macro_f1_day{d}_mean']:.3f}" + ("" if np.isnan(sd) else f" ± {sd:.3f}"))
+            lines.append(f"| {MODELS[model][0]} | {r['horizon']} | " + " | ".join(cells) + " |")
+    lines += ["", "Macro F1 on each test day separately (day 8, 9, 10 = one test file each), "
+                  "mean ± sample SD over seeds."]
+    return "\n".join(lines) + "\n"
 
 
 def markdown_table(summary: pd.DataFrame) -> str:
@@ -205,6 +239,10 @@ def build(results_dir: str, manifest_sha256: str | None = None, note: str | None
     summary.to_csv(os.path.join(results_dir, "summary.csv"), index=False, float_format="%.6f")
     with open(os.path.join(results_dir, "summary.md"), "w") as f:
         f.write(markdown_table(summary) + (f"\n{note.strip()}\n" if note else ""))
+    by_day = summarise_by_day(runs)
+    by_day.to_csv(os.path.join(results_dir, "summary_by_day.csv"), index=False, float_format="%.6f")
+    with open(os.path.join(results_dir, "summary_by_day.md"), "w") as f:
+        f.write(markdown_by_day(by_day) + (f"\n{note.strip()}\n" if note else ""))
     os.makedirs(os.path.join(results_dir, "plots"), exist_ok=True)
     plot_macro_f1(summary, os.path.join(results_dir, "plots", "macro_f1_by_horizon.png"))
     plot_by_class(summary, os.path.join(results_dir, "plots", "f1_by_class.png"))

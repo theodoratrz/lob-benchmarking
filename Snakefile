@@ -68,6 +68,7 @@ def metrics_files(models):
 
 
 REPORT = [f"{RESULTS}/summary.csv", f"{RESULTS}/summary.md", f"{RESULTS}/runs.csv",
+          f"{RESULTS}/summary_by_day.csv", f"{RESULTS}/summary_by_day.md",
           f"{RESULTS}/plots/macro_f1_by_horizon.png", f"{RESULTS}/plots/f1_by_class.png"]
 
 
