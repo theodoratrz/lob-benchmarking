@@ -49,6 +49,11 @@ class Tee:
             st.flush()
 
 
+def store_manifest(cfg: dict) -> str:
+    """Path of the data store's manifest, written by src.pipeline.ingest."""
+    return os.path.join(cfg["data"]["processed_dir"], "fi2010_manifest.json")
+
+
 def scores(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
 
@@ -69,6 +74,12 @@ def run(config_path: str, model: str, horizon: int, seed: int, out: str) -> dict
     cfg = yaml.safe_load(config_bytes)
     params = cfg["models"][model]["params"]
     os.makedirs(out, exist_ok=True)
+    manifest_path = store_manifest(cfg)
+    if not os.path.exists(manifest_path):
+        raise FileNotFoundError(
+            f"{manifest_path} not found: build the data store first with\n"
+            f"  uv run snakemake ingest --cores {cfg['runtime']['threads']} --configfile {config_path}")
+    data_manifest_sha256 = file_sha256(manifest_path)      # the data this run is trained and tested on
 
     module_name, cls_name = MODELS[model]
     set_seed(seed, threads=cfg["runtime"]["threads"], use_torch=cls_name is not None)
@@ -88,7 +99,8 @@ def run(config_path: str, model: str, horizon: int, seed: int, out: str) -> dict
     pred["y_pred"] = y_pred.astype(np.int8)
     pred.to_parquet(os.path.join(out, "predictions.parquet"), index=False, compression="zstd")
 
-    manifest_path = cfg["data"]["processed_dir"] + "/fi2010_manifest.json"
+    if file_sha256(manifest_path) != data_manifest_sha256:
+        raise RuntimeError(f"{manifest_path} changed during the run; the run is not valid")
     metrics = {
         "model": model, "horizon_events": horizon, "seed": seed,
         **scores(y_true, y_pred),
@@ -97,7 +109,7 @@ def run(config_path: str, model: str, horizon: int, seed: int, out: str) -> dict
         "info": result["info"],
         "config_file": config_path,
         "config_sha256": hashlib.sha256(config_bytes).hexdigest(),
-        "data_manifest_sha256": file_sha256(manifest_path),
+        "data_manifest_sha256": data_manifest_sha256,
         "environment": environment(),
     }
     with open(os.path.join(out, "metrics.json"), "w") as f:

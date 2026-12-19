@@ -23,4 +23,4 @@ RUN uv sync --frozen --no-install-project \
     && uv run --no-sync python -c "import torch; assert torch.version.cuda is None, torch.version.cuda; print('torch', torch.__version__)"
 
 COPY . .
-CMD ["bash", "-c", "uv run pytest -q && uv run snakemake --cores 2 --configfile configs/smoke.yaml"]
+CMD ["bash", "-c", "uv run pytest -q && uv run snakemake ingest --cores 2 --configfile configs/smoke.yaml && uv run snakemake --cores 2 --configfile configs/smoke.yaml"]

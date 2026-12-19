@@ -32,7 +32,10 @@ jobs:
       - name: Smoke and determinism tests (committed real-data sample)
         run: uv run pytest -q -m smoke
 
-      - name: Smoke workflow (Snakemake, sample -> results table and plots)
+      - name: Smoke workflow, step 1 (Snakemake, sample -> data store)
+        run: uv run snakemake ingest --cores 2 --configfile configs/smoke.yaml
+
+      - name: Smoke workflow, step 2 (all models -> results table and plots)
         run: uv run snakemake --cores 2 --configfile configs/smoke.yaml
 
       - name: Upload smoke results

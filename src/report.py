@@ -5,7 +5,8 @@ typed in: everything comes from results/<name>/runs/*/h*/seed*/.
     python -m src.report --config configs/full.yaml
 
 For every run, F1 is recomputed from predictions.parquet and must match
-metrics.json; a mismatch stops the report. Writes to results/<name>/:
+metrics.json, and the run must have been made on the current data store
+(same manifest sha256); either mismatch stops the report. Writes to results/<name>/:
     runs.csv                 one row per run
     summary.csv              per model and horizon: n seeds, mean and SD
     summary.md               macro F1 table (mean ± SD, n) for the README
@@ -43,8 +44,14 @@ INK, INK2, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 BLUES = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 
 
-def load_runs(results_dir: str) -> pd.DataFrame:
-    rows = []
+def load_runs(results_dir: str, manifest_sha256: str | None = None) -> pd.DataFrame:
+    """
+    Every run under results_dir/runs, with F1 recomputed from its predictions.
+    With manifest_sha256, every run must have been made on that data store
+    (its metrics.json records the store manifest's sha256); any other run
+    stops the report.
+    """
+    rows, stale = [], []
     for path in sorted(glob.glob(os.path.join(results_dir, "runs", "*", "h*", "seed*", "metrics.json"))):
         with open(path) as f:
             m = json.load(f)
@@ -53,6 +60,8 @@ def load_runs(results_dir: str) -> pd.DataFrame:
         stored = np.array([m["f1"][c] for c in CLASS_NAMES])
         if not np.allclose(f1, stored, rtol=0, atol=1e-12) or len(pred) != m["n_test"]:
             raise ValueError(f"{path}: metrics.json does not match predictions.parquet")
+        if manifest_sha256 is not None and m.get("data_manifest_sha256") != manifest_sha256:
+            stale.append(os.path.dirname(path))
         env = m["environment"]
         rows.append({
             "model": m["model"], "horizon": m["horizon_events"], "seed": m["seed"],
@@ -62,6 +71,11 @@ def load_runs(results_dir: str) -> pd.DataFrame:
             "git_commit": env.get("git_commit"), "git_dirty": env.get("git_dirty"),
             "run_dir": os.path.dirname(path),
         })
+    if stale:
+        raise ValueError(
+            f"{len(stale)} run(s) were made on different data than the current store "
+            f"(sha256 {manifest_sha256}); delete them and rerun, or rebuild the store they were made on:\n  "
+            + "\n  ".join(stale))
     if not rows:
         raise FileNotFoundError(f"no runs under {results_dir}/runs")
     df = pd.DataFrame(rows)
@@ -184,13 +198,13 @@ def plot_by_class(summary: pd.DataFrame, path: str) -> None:
     plt.close(fig)
 
 
-def build(results_dir: str) -> pd.DataFrame:
-    runs = load_runs(results_dir)
+def build(results_dir: str, manifest_sha256: str | None = None, note: str | None = None) -> pd.DataFrame:
+    runs = load_runs(results_dir, manifest_sha256)
     summary = summarise(runs)
     runs.to_csv(os.path.join(results_dir, "runs.csv"), index=False, float_format="%.6f")
     summary.to_csv(os.path.join(results_dir, "summary.csv"), index=False, float_format="%.6f")
     with open(os.path.join(results_dir, "summary.md"), "w") as f:
-        f.write(markdown_table(summary))
+        f.write(markdown_table(summary) + (f"\n{note.strip()}\n" if note else ""))
     os.makedirs(os.path.join(results_dir, "plots"), exist_ok=True)
     plot_macro_f1(summary, os.path.join(results_dir, "plots", "macro_f1_by_horizon.png"))
     plot_by_class(summary, os.path.join(results_dir, "plots", "f1_by_class.png"))
@@ -204,7 +218,13 @@ def main() -> None:
     args = parser.parse_args()
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
-    build(cfg["results_dir"])
+    from src.repro import file_sha256
+
+    manifest = os.path.join(cfg["data"]["processed_dir"], "fi2010_manifest.json")
+    if not os.path.exists(manifest):
+        raise FileNotFoundError(f"{manifest} not found: the report checks every run against the current "
+                                f"data store; build it with snakemake ingest --configfile {args.config}")
+    build(cfg["results_dir"], manifest_sha256=file_sha256(manifest), note=cfg.get("report_note"))
 
 
 if __name__ == "__main__":
