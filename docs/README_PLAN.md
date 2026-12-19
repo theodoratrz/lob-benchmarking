@@ -31,10 +31,14 @@ check in this repository, with the machine named.
   seeds, Colab T4, from the same report.
 - Secondary table, clearly labelled **"published rolling-normalised files"**:
   `results/published_zscore/summary.md`, the same classical models on the
-  published z-score files as they are. Describe the effect on days 9 and 10:
-  per-test-day macro F1 of both tables (from the committed predictions), with
-  the tree models' collapse on days 9 and 10 and the match on day 8, and why
-  (rolling statistics: days 1-8 and 1-9 instead of the training days).
+  published z-score files as they are. Describe the effect on days 9 and 10
+  with the per-test-day tables `results/full/summary_by_day.md` and
+  `results/published_zscore/summary_by_day.md`: on the published files the
+  tree models fall to about 0.20-0.40 macro F1 on days 9 and 10, while day 8
+  matches the main table; logistic regression barely changes. Explain why
+  (rolling statistics: days 1-8 and 1-9 instead of the training days). The
+  secondary runs were redone at 23e2b85 and give predictions identical to the
+  first runs on those files (055fd6f).
 - Headline metric: macro F1. Per-class F1 in the plot.
 
 ## Data
