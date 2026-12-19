@@ -1,0 +1,1 @@
+lightgbm h=10 seed=0: macro F1 0.4187 (139587 test samples, 22s)

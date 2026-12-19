@@ -1,0 +1,73 @@
+{
+  "model": "logistic",
+  "horizon_events": 10,
+  "seed": 0,
+  "macro_f1": 0.4284860067518142,
+  "f1": {
+    "down": 0.4400111070764893,
+    "stationary": 0.4549648264337106,
+    "up": 0.3904820867452428
+  },
+  "accuracy": 0.4301761625366259,
+  "confusion_matrix": [
+    [
+      20600,
+      13015,
+      9936
+    ],
+    [
+      14346,
+      22733,
+      10981
+    ],
+    [
+      15137,
+      16125,
+      16714
+    ]
+  ],
+  "confusion_matrix_axes": "rows=true, cols=predicted, order=down,stationary,up",
+  "n_test": 139587,
+  "train_seconds": 11.423640966415405,
+  "params": {
+    "max_iter": 100,
+    "reg_param": 0.01,
+    "elastic_net_param": 0.0
+  },
+  "info": {
+    "class_weights": {
+      "0": 0.8400056205082427,
+      "1": 1.6838316309201316,
+      "2": 0.8226064292623306
+    },
+    "n_train": 203257
+  },
+  "config_file": "/Users/theodoratroizi/Documents/lob-benchmarking/configs/published_zscore.yaml",
+  "config_sha256": "1220ac412b023cbd2c85dd87ceed6c8c5e28a48c1fc6379cd9a590cded9dd938",
+  "data_manifest_sha256": "ee87e1733167b468c14ea7922275507e907c58988905ca88bae47647f07c09a4",
+  "environment": {
+    "timestamp_utc": "2026-12-19T00:51:17+00:00",
+    "python": "3.12.16",
+    "platform": "macOS-26.5.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "Apple M4",
+    "cpu_count": 10,
+    "java": "openjdk version \"21.0.13.0.3\" 2026-10-24",
+    "libraries": {
+      "numpy": "2.5.5",
+      "pandas": "2.3.3",
+      "pyarrow": "26.0.1",
+      "pyspark": "4.3.0",
+      "torch": "2.16.0",
+      "scikit-learn": "1.10.0",
+      "xgboost": "3.4.1",
+      "lightgbm": "4.7.0",
+      "pyyaml": "6.0.5",
+      "matplotlib": "3.11.2"
+    },
+    "git_commit": "23e2b85c3d6ec040f69131ea760ba17ae9146f0b",
+    "git_dirty": false,
+    "uv_lock_sha256": "e1052af2d9f3d1bbf4d97f36d214fe13f36409ce78157c0b4e2537b15d3bcf9b",
+    "cublas_workspace_config": ":4096:8"
+  }
+}
