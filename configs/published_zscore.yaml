@@ -40,6 +40,7 @@ results_dir: results/published_zscore
 report_note: >-
   Data: the published FI-2010 z-score files (no auction, fold 7), rolling-normalised: test days 9
   and 10 use the statistics of days 1-8 and 1-9, not of the training days. Secondary table.
+report_label: "Secondary: published rolling-normalised z-score files"
 horizons: [1, 2, 3, 5, 10]
 
 models:

@@ -160,7 +160,7 @@ def _style(ax):
     ax.set_axisbelow(True)
 
 
-def plot_macro_f1(summary: pd.DataFrame, path: str) -> None:
+def plot_macro_f1(summary: pd.DataFrame, path: str, label: str | None = None) -> None:
     horizons = sorted(summary["horizon"].unique())
     x = {h: i for i, h in enumerate(horizons)}
     fig, ax = plt.subplots(figsize=(8, 5.2), dpi=150)
@@ -186,7 +186,8 @@ def plot_macro_f1(summary: pd.DataFrame, path: str) -> None:
     ax.set_xlim(-0.3, len(horizons) - 1 + 0.9)
     ax.set_xlabel("Prediction horizon k (events)", color=INK2, fontsize=9.5)
     ax.set_ylabel("Macro F1 (test days 8–10)", color=INK2, fontsize=9.5)
-    ax.set_title("Macro F1 by horizon: mean ± 1 SD over seeds", color=INK, fontsize=11, loc="left")
+    ax.set_title("Macro F1 by horizon: mean ± 1 SD over seeds" + (f"\n{label}" if label else ""),
+                 color=INK, fontsize=11, loc="left")
     ax.legend(frameon=False, fontsize=8.5, labelcolor=INK, loc="upper center", bbox_to_anchor=(0.45, -0.16),
               ncol=3)
     fig.tight_layout()
@@ -194,7 +195,7 @@ def plot_macro_f1(summary: pd.DataFrame, path: str) -> None:
     plt.close(fig)
 
 
-def plot_by_class(summary: pd.DataFrame, path: str) -> None:
+def plot_by_class(summary: pd.DataFrame, path: str, label: str | None = None) -> None:
     from matplotlib.colors import LinearSegmentedColormap
 
     models = [m for m in MODELS if m in set(summary["model"])]
@@ -225,14 +226,16 @@ def plot_by_class(summary: pd.DataFrame, path: str) -> None:
             s.set_visible(False)
         ax.set_title(f"F1, class '{cls}'", color=INK, fontsize=10, loc="left")
         ax.set_xlabel("Horizon k (events)", color=INK2, fontsize=9)
-    fig.suptitle("Per-class F1 on the test days, mean over seeds (scale 0–1)", color=INK, fontsize=11, x=0.01,
+    fig.suptitle("Per-class F1 on the test days, mean over seeds (scale 0–1)" + (f". {label}" if label else ""),
+                 color=INK, fontsize=11, x=0.01,
                  ha="left")
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
 
 
-def build(results_dir: str, manifest_sha256: str | None = None, note: str | None = None) -> pd.DataFrame:
+def build(results_dir: str, manifest_sha256: str | None = None, note: str | None = None,
+          label: str | None = None) -> pd.DataFrame:
     runs = load_runs(results_dir, manifest_sha256)
     summary = summarise(runs)
     runs.to_csv(os.path.join(results_dir, "runs.csv"), index=False, float_format="%.6f")
@@ -244,8 +247,8 @@ def build(results_dir: str, manifest_sha256: str | None = None, note: str | None
     with open(os.path.join(results_dir, "summary_by_day.md"), "w") as f:
         f.write(markdown_by_day(by_day) + (f"\n{note.strip()}\n" if note else ""))
     os.makedirs(os.path.join(results_dir, "plots"), exist_ok=True)
-    plot_macro_f1(summary, os.path.join(results_dir, "plots", "macro_f1_by_horizon.png"))
-    plot_by_class(summary, os.path.join(results_dir, "plots", "f1_by_class.png"))
+    plot_macro_f1(summary, os.path.join(results_dir, "plots", "macro_f1_by_horizon.png"), label)
+    plot_by_class(summary, os.path.join(results_dir, "plots", "f1_by_class.png"), label)
     print(f"{len(runs)} runs -> {results_dir}/runs.csv, summary.csv, summary.md, plots/")
     return summary
 
@@ -262,7 +265,8 @@ def main() -> None:
     if not os.path.exists(manifest):
         raise FileNotFoundError(f"{manifest} not found: the report checks every run against the current "
                                 f"data store; build it with snakemake ingest --configfile {args.config}")
-    build(cfg["results_dir"], manifest_sha256=file_sha256(manifest), note=cfg.get("report_note"))
+    build(cfg["results_dir"], manifest_sha256=file_sha256(manifest), note=cfg.get("report_note"),
+          label=cfg.get("report_label"))
 
 
 if __name__ == "__main__":
