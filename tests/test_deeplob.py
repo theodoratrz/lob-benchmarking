@@ -37,7 +37,8 @@ def test_inception_and_lstm_match_figure_4_and_text():
 
 def test_parameter_count_about_60k():
     n = sum(p.numel() for p in DeepLOB().parameters())
-    # 60,691 as Keras counts; PyTorch's LSTM adds a second bias vector (4 x 64).
+    # The paper says "about 60,000". 60,691 is our count in Keras's convention;
+    # PyTorch's LSTM adds a second bias vector (4 x 64), so it reports 60,947.
     assert n == 60_691 + 4 * 64
 
 
@@ -68,6 +69,61 @@ def test_training_setup_defaults_and_paper_values():
     paper = training_setup({"adam_eps": 1.0, "monitor": "val_accuracy", "class_weighted": False,
                             "label_smoothing": 0.0, "lr_schedule": "none"})
     assert paper == {"class_weighted": False, "label_smoothing": 0.0, "adam_eps": 1.0,
-                     "lr_schedule": "none", "monitor": "val_accuracy"}
+                     "adam_form": "pytorch", "lr_schedule": "none", "monitor": "val_accuracy"}
     with pytest.raises(ValueError):
         training_setup({"monitor": "test_accuracy"})
+    with pytest.raises(ValueError):
+        training_setup({"adam_form": "tf"})
+
+
+def _config_params(model):
+    import os
+
+    import yaml
+
+    from tests.conftest import ROOT
+    with open(os.path.join(ROOT, "configs", "full.yaml")) as f:
+        return yaml.safe_load(f)["models"][model]["params"]
+
+
+def test_full_config_uses_keras_form_for_deeplob_only():
+    from src.deep.optim import KerasAdam
+    from src.deep.train import make_optimiser
+
+    dl, cl = _config_params("deeplob"), _config_params("cnn_lstm")
+    assert training_setup(dl)["adam_form"] == "keras" and dl["drop_last"] is False
+    assert training_setup(cl)["adam_form"] == "pytorch" and "drop_last" not in cl   # default: drop it
+    assert isinstance(make_optimiser(DeepLOB(), dl["lr"], training_setup(dl)), KerasAdam)
+    assert type(make_optimiser(nn.Linear(2, 2), cl["lr"], training_setup(cl))) is torch.optim.Adam
+
+
+def test_keras_default_initialisation():
+    torch.manual_seed(0)
+    m = DeepLOB()
+    n = m.lstm.hidden_size
+    for mod in m.modules():
+        if isinstance(mod, (nn.Conv2d, nn.Linear)):
+            assert torch.count_nonzero(mod.bias) == 0
+            # Glorot uniform: U(-a, a), a = sqrt(6 / (fan_in + fan_out)), fans over the whole kernel.
+            w = mod.weight
+            receptive = w[0, 0].numel() if w.dim() > 2 else 1
+            a = (6.0 / ((w.shape[1] + w.shape[0]) * receptive)) ** 0.5
+            assert w.abs().max() <= a and w.abs().max() > 0.8 * a
+    a = (6.0 / (m.lstm.input_size + 4 * n)) ** 0.5
+    assert m.lstm.weight_ih_l0.abs().max() <= a
+    w_hh = m.lstm.weight_hh_l0.detach()                      # (4n, n): orthonormal columns
+    assert torch.allclose(w_hh.T @ w_hh, torch.eye(n), atol=1e-5)
+    bias = (m.lstm.bias_ih_l0 + m.lstm.bias_hh_l0).detach()  # gates: input, forget, cell, output
+    assert torch.equal(bias[n:2 * n], torch.ones(n))
+    assert torch.count_nonzero(bias[:n]) == 0 and torch.count_nonzero(bias[2 * n:]) == 0
+
+
+def test_cnn_lstm_keeps_pytorch_default_initialisation():
+    from src.deep.cnn_lstm import CNNLSTM
+    torch.manual_seed(0)
+    m = CNNLSTM()
+    assert not hasattr(m, "keras_init")
+    # torch's defaults draw conv, linear and LSTM biases at random (Keras's are zero).
+    biases = [mod.bias for mod in m.modules() if isinstance(mod, (nn.Conv1d, nn.Conv2d, nn.Linear))]
+    biases += [mod.bias_ih_l0 for mod in m.modules() if isinstance(mod, nn.LSTM)]
+    assert biases and all(torch.count_nonzero(b) == b.numel() for b in biases)

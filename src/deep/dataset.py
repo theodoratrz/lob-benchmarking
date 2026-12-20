@@ -114,7 +114,10 @@ def make_loaders(cfg: dict, params: dict, horizon: int, layout: str, seed: int):
         for split in ("train", "val", "test"))
     # The generator only seeds the DataLoader workers (the datasets use no
     # randomness); shuffling comes from the sampler.
-    return (DataLoader(train_ds, sampler=EpochShuffleSampler(len(train_ds), seed), drop_last=True,
+    # drop_last (default true) skips the last partial training batch each epoch;
+    # DeepLOB's config sets it false, as Keras's fit keeps that batch.
+    return (DataLoader(train_ds, sampler=EpochShuffleSampler(len(train_ds), seed),
+                       drop_last=params.get("drop_last", True),
                        generator=torch_generator(seed), **common),
             DataLoader(val_ds, shuffle=False, **common),
             DataLoader(test_ds, shuffle=False, **common))

@@ -104,3 +104,17 @@ def test_abort_rule_stops_a_single_class_run(config, tmp_path, monkeypatch):
     assert info["val_pred_counts"][1] > 0 and info["val_pred_counts"][0] == info["val_pred_counts"][2] == 0
     assert not (out / "metrics.json").exists() and not (out / "predictions.parquet").exists()
     assert "abort rule" in open(out / "run.log").read()
+
+
+def test_last_partial_batch_kept_for_deeplob_only(config):
+    import math
+
+    from src.deep.dataset import make_loaders
+    cfg = yaml.safe_load(open(config))
+    for model, kept in (("deeplob", True), ("cnn_lstm", False)):
+        params = cfg["models"][model]["params"]
+        train, _, _ = make_loaders(cfg, params, 1, "time_first", 0)
+        n, b = len(train.dataset), params["batch_size"]
+        assert n % b, "the sample must leave a partial batch for this test"
+        assert len(train) == (math.ceil(n / b) if kept else n // b)
+        assert sum(len(y) for _, y in train) == (n if kept else n // b * b)

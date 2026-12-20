@@ -17,9 +17,10 @@ Layers (Fig. 3; "1x2@16" = 16 filters of size 1 x 2, first dimension time):
         max-pool 3x1 stride 1 -> 1x1@32    -> (96, T, 1)
     LSTM, 64 units, over the T time steps    -> 64
     Dense 3, softmax                         -> class probabilities
-That is 60,691 parameters as Keras counts them; the paper says "about
-60,000". PyTorch reports 60,947 because its LSTM keeps two bias vectors
-(4 x 64 = 256 redundant parameters).
+The paper gives the size only as "about 60,000" parameters (Sec. IV-B;
+"60k" in Table III). Counted as Keras would count this model, it has 60,691
+(our count, not a number from the paper); PyTorch reports 60,947 because its
+LSTM keeps two bias vectors (4 x 64 = 256 redundant parameters).
 
 Stated in the paper and followed here: zero padding so that the time length
 never changes; Leaky-ReLU with slope 0.01 after every convolution; no pooling
@@ -37,7 +38,15 @@ Where the paper is silent, the choices made here:
     step, whose label is the window's label. The paper says the output gives
     "the probability of each price movement class at each time step".
   * The model returns logits; softmax is part of the cross-entropy loss.
-  * PyTorch's default weight initialisation (the paper gives none).
+  * Weight initialisation: the paper gives none. It says the models were
+    "built using Keras" (Sec. V-A), so Keras 2.2.4's defaults are used, an
+    inference: Glorot-uniform kernels for convolutions, the LSTM input weights
+    and the dense layer; orthogonal LSTM recurrent weights; zero biases, except
+    the LSTM forget-gate bias, which is 1 (Keras's unit_forget_bias). PyTorch's
+    two LSTM bias vectors are summed, so the forget-gate 1 goes in one of them.
+  * The LSTM gates use PyTorch's sigmoid. Keras's default recurrent
+    activation depends on its version (hard sigmoid in 2.2.4, sigmoid later)
+    and the paper does not give the version: unknown, left as is.
 """
 from __future__ import annotations
 
@@ -74,6 +83,25 @@ class DeepLOB(nn.Module):
                                          _conv(f, inception, (1, 1)))
         self.lstm = nn.LSTM(input_size=3 * inception, hidden_size=lstm_units, batch_first=True)
         self.fc = nn.Linear(lstm_units, num_classes)
+        self.keras_init()
+
+    @torch.no_grad()
+    def keras_init(self) -> None:
+        """Keras 2.2.4 default initialisation (see the module docstring)."""
+        for m in self.modules():
+            if isinstance(m, (nn.Conv2d, nn.Linear)):
+                # Keras fans for a conv kernel: channels x kernel size, as torch computes them.
+                nn.init.xavier_uniform_(m.weight)
+                nn.init.zeros_(m.bias)
+        # Keras keeps one (input, 4 x units) kernel and one (units, 4 x units)
+        # recurrent kernel, each initialised as a whole; torch stores their
+        # transposes, gates in the same order (input, forget, cell, output).
+        n = self.lstm.hidden_size
+        nn.init.xavier_uniform_(self.lstm.weight_ih_l0)
+        nn.init.orthogonal_(self.lstm.weight_hh_l0)
+        nn.init.zeros_(self.lstm.bias_ih_l0)
+        nn.init.zeros_(self.lstm.bias_hh_l0)
+        self.lstm.bias_ih_l0[n:2 * n] = 1.0
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:          # x: (B, 1, T, 40)
         x = self.conv(x)                                          # (B, 16, T, 1)

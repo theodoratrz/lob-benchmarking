@@ -224,12 +224,50 @@ epoch 2 and resumed gives the same history, best epoch, test predictions and
 weights as an uninterrupted run, that another run's state is refused, and
 the abort rule below.
 
+### DeepLOB against the paper: audit
+
+Before the pilot, the DeepLOB implementation was checked item by item
+against the paper (Zhang, Zohren and Roberts, arXiv:1808.03668 v6, read in
+the arXiv HTML rendering) and, where the paper says the models were "built
+using Keras [...] based on the TensorFlow backend" (Sec. V-A), against the
+Keras 2.2.4 source (`keras/optimizers.py`, `keras/layers/*.py`). Verdicts
+are as found at commit c30c592; the "Changed" column says what was done
+about each.
+
+| Item | Paper | Verdict | Changed |
+|---|---|---|---|
+| Adam learning rate 0.01, epsilon 1 | "we set the parameter epsilon to 1 and the learning rate to 0.01" (V-A) | MATCHES | no |
+| How epsilon enters the update | Keras: added to sqrt(v_t) before the bias correction; torch.optim.Adam adds it after. With epsilon 1, torch's early steps were much larger (in torch terms Keras's epsilon is 31.6 at step 1, 3.2 at step 100, 1.26 at step 1,000, about 1 after the first epoch) | DEVIATES | **yes**: `adam_form: keras`, `src/deep/optim.py` (`KerasAdam`), tested step by step against a transcription of the Keras 2.2.4 update (`tests/test_optim.py`). DeepLOB only |
+| Adam betas | not stated; 0.9 / 0.999 are both Keras's and torch's defaults | UNKNOWN | no |
+| Weight initialisation | not stated | UNKNOWN (was PyTorch's defaults) | **yes**: Keras 2.2.4's defaults (Glorot-uniform kernels for convolutions, LSTM input weights and the dense layer; orthogonal LSTM recurrent weights; zero biases; LSTM forget-gate bias 1). **This is an inference from "built using Keras" (Sec. V-A), not something the paper specifies.** DeepLOB only (`DeepLOB.keras_init`) |
+| Input (1, 100, 40), feature order | 100 most recent states (III-C); per level ask price, ask volume, bid price, bid volume (Eq. 6) | MATCHES | no |
+| Normalisation of the model input | the published z-score files "without any emendation" (III-C) | MATCHES for training, validation and test day 8 (agree with the published files within 2.3e-4); DEVIATES on test days 9 and 10, by decision (see Data and normalisation) | no |
+| Label mapping | uses the dataset's own labels (III-C) | MATCHES (class numbering does not matter for unweighted cross-entropy) | no |
+| Mapping of k = 10 / 20 / 50 to label rows | not stated | UNKNOWN; k = 1, 2, 5 events is our inference | no |
+| Loss | categorical cross-entropy (V-A); no weighting or smoothing mentioned | MATCHES (`class_weighted: false`, `label_smoothing: 0.0`) | no |
+| Architecture | Figs. 3 and 4, Sec. IV-B | MATCHES (conv blocks of 16 filters, Inception@32, LSTM 64, dense 3, Leaky-ReLU 0.01, zero padding keeping the time length) | no |
+| Parameter count | "about 60,000" (IV-B), "60k" (Table III) | MATCHES. 60,691 is our count of this model in Keras's convention, not a number from the paper; PyTorch reports 60,947 (its LSTM has a second bias vector, 4 x 64) | no |
+| Batch size 32 | "mini-batches of size 32" (V-A) | MATCHES; but the last partial batch of each epoch was dropped (10 of 202,762 windows), which Keras's `fit` keeps | **yes**: `drop_last: false`. DeepLOB only |
+| LSTM gate (recurrent) activation | not stated | UNKNOWN: Keras's default depends on its version (hard sigmoid in 2.2.4, read in the source; sigmoid in later versions, not checked) and the paper gives no version. torch's sigmoid is kept | no |
+| Validation split for FI-2010 | not stated (stated only for the LSE data) | UNKNOWN; ours is the last 20% of each stock's training rows, after a gap | no |
+| Checkpoint used for the test | not stated (training stops after 20 epochs without a better validation accuracy) | UNKNOWN; ours is the epoch with the best validation accuracy | no |
+
+CNN-LSTM and the classical models are unchanged by these fixes: they keep
+torch's Adam, PyTorch's default initialisation and `drop_last` true
+(`tests/test_deeplob.py` checks this). The authors' public code
+(github.com/zcakhaa) differs from the paper in several ways (32/64 filters,
+dropout, learning rate 0.0001, larger batches, decimal-precision data, about
+142,000 parameters) and was not used as the reference.
+
 ### DeepLOB pilot (planned, not run)
 
 One run before the grid: DeepLOB, k = 5, seed 0, with the settings in
-`configs/full.yaml` unchanged (the paper's setup: Adam lr 0.01, epsilon 1,
-batch 32, unweighted cross-entropy, early stop after 20 epochs without a
-better validation accuracy, cap 100 epochs), fp32, no speed changes. Its
+`configs/full.yaml` unchanged (the paper's setup: Adam lr 0.01, epsilon 1 in
+Keras's form, Keras default initialisation, batch 32 keeping the last partial
+batch, unweighted cross-entropy, early stop after 20 epochs without a better
+validation accuracy, cap 100 epochs), fp32, no speed changes. It must run at
+the commit that contains the audit fixes (or later); a saved state from an
+earlier commit is refused (see Resuming a run). Its
 purpose is to see whether DeepLOB gets past predicting one class and how
 many epochs it runs, before the cost of the grid is decided. At most about
 2.4 h on a T4. Its folder is the grid's DeepLOB k = 5 seed 0 run.

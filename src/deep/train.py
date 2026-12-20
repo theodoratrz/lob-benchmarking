@@ -9,6 +9,9 @@ Training loop shared by the deep models.
   DeepLOB's config gives the DeepLOB paper's setup instead (Sec. V-A):
   unweighted cross-entropy, Adam with lr 0.01 and eps 1, batch 32, no
   schedule, stop when validation accuracy has not improved for 20 epochs.
+  As the paper used Keras, DeepLOB's config also asks for Keras's form of
+  the Adam update (adam_form: keras, src/deep/optim.py) and keeps the last
+  partial batch of each epoch (drop_last: false), as Keras's fit does.
 - Early stopping and the checkpoint choice use the validation split only (the
   monitored metric); the test split is evaluated once, with that checkpoint.
 - After every epoch the run folder gets:
@@ -49,16 +52,25 @@ ABORT_FILE = "aborted.json"
 
 # Defaults: the repo's original training setup.
 SETUP_DEFAULTS = {"class_weighted": True, "label_smoothing": 0.1, "adam_eps": 1e-8,
-                  "lr_schedule": "plateau", "monitor": "val_loss"}
+                  "adam_form": "pytorch", "lr_schedule": "plateau", "monitor": "val_loss"}
 
 
 def training_setup(params: dict) -> dict:
     setup = {k: params.get(k, v) for k, v in SETUP_DEFAULTS.items()}
     if setup["lr_schedule"] not in ("plateau", "none"):
         raise ValueError(f"lr_schedule must be plateau or none, got {setup['lr_schedule']!r}")
+    if setup["adam_form"] not in ("pytorch", "keras"):
+        raise ValueError(f"adam_form must be pytorch or keras, got {setup['adam_form']!r}")
     if setup["monitor"] not in ("val_loss", "val_accuracy"):
         raise ValueError(f"monitor must be val_loss or val_accuracy, got {setup['monitor']!r}")
     return setup
+
+
+def make_optimiser(model, lr: float, setup: dict) -> torch.optim.Optimizer:
+    if setup["adam_form"] == "keras":
+        from src.deep.optim import KerasAdam
+        return KerasAdam(model.parameters(), lr=lr, eps=setup["adam_eps"])
+    return torch.optim.Adam(model.parameters(), lr=lr, eps=setup["adam_eps"])
 
 
 def window_class_weights(dataset, num_classes: int = 3) -> torch.Tensor:
@@ -150,7 +162,7 @@ def fit_predict(model_cls, layout: str, cfg: dict, params: dict, horizon: int, s
     weights = window_class_weights(train_loader.dataset) if setup["class_weighted"] else None
     criterion = nn.CrossEntropyLoss(weight=None if weights is None else weights.to(device),
                                     label_smoothing=setup["label_smoothing"])
-    optimiser = torch.optim.Adam(model.parameters(), lr=params["lr"], eps=setup["adam_eps"])
+    optimiser = make_optimiser(model, params["lr"], setup)
     scheduler = (torch.optim.lr_scheduler.ReduceLROnPlateau(optimiser, patience=3, factor=0.5)
                  if setup["lr_schedule"] == "plateau" else None)
     # Higher is better for accuracy, lower for loss.

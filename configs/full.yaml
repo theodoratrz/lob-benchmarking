@@ -72,9 +72,12 @@ models:
     # DeepLOB paper (arXiv:1808.03668 v6), Sec. III-C and V-A: T = 100, cross-entropy,
     # Adam lr 0.01 eps 1, batch 32, stop when validation accuracy has not improved
     # for 20 epochs. The paper gives no maximum; it reports "about 100 epochs" on
-    # FI-2010, which is used as the cap.
+    # FI-2010, which is used as the cap. The paper used Keras: adam_form keras is
+    # Keras's Adam update (epsilon added before bias correction, src/deep/optim.py)
+    # and drop_last false keeps the last partial batch, as Keras's fit does.
     seeds: [0, 1, 2]
     horizons: [1, 2, 5]
-    params: {T: 100, lr: 0.01, adam_eps: 1.0, batch_size: 32, epochs: 100, patience: 20,
+    params: {T: 100, lr: 0.01, adam_eps: 1.0, adam_form: keras, batch_size: 32,
+             drop_last: false, epochs: 100, patience: 20,
              monitor: val_accuracy, class_weighted: false, label_smoothing: 0.0,
              lr_schedule: none, num_workers: 2}

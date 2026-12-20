@@ -98,6 +98,11 @@ check in this repository, with the machine named.
   v6: Figures 3 and 4, Sec. IV-B and V-A); list the choices where the paper
   is silent (from the `src/deep/deeplob.py` docstring), the epoch cap of 100
   (the paper reports "about 100 epochs"), and the checkpoint rule.
+- Summarise the audit against the paper (table in docs/REPRODUCIBILITY.md):
+  what matches, the three Keras-related fixes (Adam epsilon form, Keras default
+  initialisation as an inference from "built using Keras", last partial
+  batch kept), and what the paper leaves unknown. Parameter count: the paper
+  says "about 60,000"; 60,691 is our Keras-style count; PyTorch reports 60,947.
 - **No replication claim.** Our setup is close to the paper's Setup 2 (train
   on the first 7 days, test on the last 3) but differs in the validation
   split (the paper does not say how it built one) and the model selection.
