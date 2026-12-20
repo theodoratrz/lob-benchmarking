@@ -1,0 +1,5 @@
+device=cuda horizon=1 seed=0
+windows: train=202762 val=50453 test=138102
+training setup: {'class_weighted': False, 'label_smoothing': 0.0, 'adam_eps': 1.0, 'lr_schedule': 'none', 'monitor': 'val_accuracy'}
+epoch=1 train_loss=0.9387 train_acc=0.6120 val_loss=0.9735 val_accuracy=0.5800 val_macro_f1=0.2447 lr=0.0100 seconds=86.1421
+deeplob h=1 seed=0: macro F1 0.2763 (138102 test samples, 113s)

@@ -1,0 +1,45 @@
+{
+  "base_config": "configs/full.yaml",
+  "subset_windows": {
+    "train": 20000,
+    "val": 5000,
+    "test": 5000
+  },
+  "subset_epochs": 2,
+  "determinism": {
+    "deeplob": {
+      "identical_predictions": true,
+      "identical_history": true,
+      "identical_checkpoint": true,
+      "identical_macro_f1": true,
+      "all_identical": true,
+      "device": "cuda",
+      "gpu": "Tesla T4"
+    },
+    "cnn_lstm": {
+      "identical_predictions": true,
+      "identical_history": true,
+      "identical_checkpoint": true,
+      "identical_macro_f1": true,
+      "all_identical": true,
+      "device": "cuda",
+      "gpu": "Tesla T4"
+    }
+  },
+  "timing": {
+    "deeplob": {
+      "epoch_seconds_train_and_val": 86.14214730262756,
+      "run_seconds_including_data_loading_and_test": 113.38012337684631,
+      "n_train_windows": 202762,
+      "batch_size": 32,
+      "device": "cuda"
+    },
+    "cnn_lstm": {
+      "epoch_seconds_train_and_val": 39.78051996231079,
+      "run_seconds_including_data_loading_and_test": 50.748607873916626,
+      "n_train_windows": 203212,
+      "batch_size": 256,
+      "device": "cuda"
+    }
+  }
+}

@@ -1,0 +1,106 @@
+name: full
+data:
+  raw_dir: data/raw
+  processed_dir: data/processed/full
+  files:
+  - Train_Dst_NoAuction_DecPre_CF_7.txt
+  - Test_Dst_NoAuction_DecPre_CF_7.txt
+  - Test_Dst_NoAuction_DecPre_CF_8.txt
+  - Test_Dst_NoAuction_DecPre_CF_9.txt
+  normalisation:
+    method: zscore
+    stats_from:
+    - Train_Dst_NoAuction_DecPre_CF_7.txt
+    check_against:
+      Train_Dst_NoAuction_DecPre_CF_7.txt: Train_Dst_NoAuction_ZScore_CF_7.txt
+      Test_Dst_NoAuction_DecPre_CF_7.txt: Test_Dst_NoAuction_ZScore_CF_7.txt
+    check_tolerance: 0.0005
+split:
+  val_frac: 0.2
+  max_T: 100
+runtime:
+  threads: 4
+  min_free_gb: 10
+spark:
+  app_name: LOB-Benchmark
+  executor_memory: 4g
+  driver_memory: 4g
+  local_dir: data/tmp/spark
+results_dir: results/full
+report_note: 'Data: FI-2010, no auction, fold 7, z-scored with the statistics of training
+  days 1-7 (days 9 and 10: our own normalisation; see docs/REPRODUCIBILITY.md).'
+horizons:
+- 1
+- 2
+- 3
+- 5
+- 10
+models:
+  logistic:
+    seeds:
+    - 0
+    params:
+      max_iter: 100
+      reg_param: 0.01
+      elastic_net_param: 0.0
+  xgboost:
+    seeds:
+    - 0
+    - 1
+    - 2
+    params:
+      n_estimators: 300
+      max_depth: 6
+      learning_rate: 0.05
+      subsample: 0.8
+      colsample_bytree: 0.8
+  lightgbm:
+    seeds:
+    - 0
+    - 1
+    - 2
+    params:
+      n_estimators: 300
+      max_depth: -1
+      learning_rate: 0.05
+      num_leaves: 63
+      feature_fraction: 0.8
+      bagging_fraction: 0.8
+      bagging_freq: 5
+  cnn_lstm:
+    seeds:
+    - 0
+    - 1
+    - 2
+    horizons:
+    - 1
+    - 2
+    - 5
+    params:
+      T: 10
+      lr: 0.0001
+      epochs: 1
+      patience: 15
+      batch_size: 256
+      num_workers: 2
+  deeplob:
+    seeds:
+    - 0
+    - 1
+    - 2
+    horizons:
+    - 1
+    - 2
+    - 5
+    params:
+      T: 100
+      lr: 0.01
+      adam_eps: 1.0
+      batch_size: 32
+      epochs: 1
+      patience: 20
+      monitor: val_accuracy
+      class_weighted: false
+      label_smoothing: 0.0
+      lr_schedule: none
+      num_workers: 2

@@ -1,0 +1,109 @@
+{
+  "model": "cnn_lstm",
+  "horizon_events": 1,
+  "seed": 0,
+  "macro_f1": 0.4599942299899333,
+  "f1": {
+    "down": 0.24665314401622718,
+    "stationary": 0.809505742411813,
+    "up": 0.32382380354175955
+  },
+  "accuracy": 0.6539167598887072,
+  "confusion_matrix": [
+    [
+      4256,
+      8382,
+      7131
+    ],
+    [
+      6508,
+      78943,
+      13099
+    ],
+    [
+      3977,
+      9165,
+      7991
+    ]
+  ],
+  "confusion_matrix_axes": "rows=true, cols=predicted, order=down,stationary,up",
+  "n_test": 139452,
+  "train_seconds": 50.748607873916626,
+  "params": {
+    "T": 10,
+    "lr": 0.0001,
+    "epochs": 1,
+    "patience": 15,
+    "batch_size": 256,
+    "num_workers": 2
+  },
+  "info": {
+    "training_setup": {
+      "class_weighted": true,
+      "label_smoothing": 0.1,
+      "adam_eps": 1e-08,
+      "lr_schedule": "plateau",
+      "monitor": "val_loss"
+    },
+    "class_weights": [
+      1.7166510820388794,
+      0.5446962118148804,
+      1.7194398641586304
+    ],
+    "best_epoch": 1,
+    "monitor": "val_loss",
+    "best_monitor_value": 1.0708062931205276,
+    "epochs_run": 1,
+    "history": [
+      {
+        "epoch": 1,
+        "train_loss": 1.110270019136792,
+        "train_acc": 0.4153481636191677,
+        "val_loss": 1.0708062931205276,
+        "val_accuracy": 0.5503408443510206,
+        "val_macro_f1": 0.45473043053354045,
+        "lr": 0.0001,
+        "seconds": 39.78051996231079
+      }
+    ],
+    "device": "cuda",
+    "mixed_precision": false,
+    "n_parameters": 77363,
+    "n_train_windows": 203212
+  },
+  "config_file": "results/colab_preflight/timing/config.yaml",
+  "config_sha256": "9fcee7ae37cc2e2dfb360b2a909eaf811bfbdd85b39f811471c0986141a05653",
+  "data_manifest_sha256": "3d6692e62a096c2c76cab6ba29ce8c1109db5eababb9d1eda063b62520f6ddbc",
+  "environment": {
+    "timestamp_utc": "2026-12-19T23:14:44+00:00",
+    "python": "3.12.3",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "processor": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "cpu_count": 2,
+    "java": "openjdk version \"21.0.13.1\" 2026-11-17",
+    "libraries": {
+      "numpy": "2.5.5",
+      "pandas": "2.3.3",
+      "pyarrow": "26.0.1",
+      "pyspark": "4.3.0",
+      "torch": "2.16.0",
+      "scikit-learn": "1.10.0",
+      "xgboost": "3.4.1",
+      "lightgbm": "4.7.0",
+      "pyyaml": "6.0.5",
+      "matplotlib": "3.11.2"
+    },
+    "git_commit": "a44efa92c09eff8789a5cc54984345c2cf28b54f",
+    "git_dirty": false,
+    "uv_lock_sha256": "e1052af2d9f3d1bbf4d97f36d214fe13f36409ce78157c0b4e2537b15d3bcf9b",
+    "cublas_workspace_config": ":4096:8",
+    "torch_threads": 1,
+    "torch_deterministic": true,
+    "cuda_available": true,
+    "cuda": "13.2",
+    "cudnn": 92801,
+    "gpu": "Tesla T4",
+    "nvidia_driver": "580.82.07"
+  }
+}
