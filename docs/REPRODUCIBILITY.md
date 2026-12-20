@@ -252,6 +252,14 @@ about each.
 | Validation split for FI-2010 | not stated (stated only for the LSE data) | UNKNOWN; ours is the last 20% of each stock's training rows, after a gap | no |
 | Checkpoint used for the test | not stated (training stops after 20 epochs without a better validation accuracy) | UNKNOWN; ours is the epoch with the best validation accuracy | no |
 
+**The paper's metrics.** Tables I and II report accuracy, precision, recall
+and F1 for FI-2010 without saying how they are averaged over classes. In
+every DeepLOB row of both tables recall equals accuracy (for example
+Table II, k = 10: accuracy 84.47, recall 84.47; k = 50: 80.51 and 80.51),
+which is what class-frequency-weighted recall gives; our headline is macro
+F1. Together with the unstated validation split, this is why our numbers
+are not presented as a replication.
+
 CNN-LSTM and the classical models are unchanged by these fixes: they keep
 torch's Adam, PyTorch's default initialisation and `drop_last` true
 (`tests/test_deeplob.py` checks this). The authors' public code

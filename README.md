@@ -1,179 +1,282 @@
-# LOB-Benchmarking
+# LOB benchmarking: mid-price direction on FI-2010
 
-> **Results retracted (December 2026).** The numbers, plots and claims below
-> came from runs that chose deep-model checkpoints on the test set, mislabelled
-> the horizons and the up/down classes, and were typed in by hand; they cannot
-> be traced to any run and should not be used. This README is being rewritten
-> on the `repro` branch; regenerated results live under `results/full/`.
+A reproducible benchmark of classical and deep models that predict the
+direction of the next mid-price move (down, stationary, up) from limit order
+book snapshots, on the public FI-2010 dataset. Every number in this README
+comes from a run made by the workflow in this repository; the machine is
+named with each table.
 
-Benchmarking classical and deep learning architectures for **short-term mid-price direction prediction** on high-frequency limit order book (LOB) data.
+- Classical models: logistic regression (Spark MLlib), XGBoost, LightGBM.
+  Results below (Apple M4, CPU).
+- Deep models: DeepLOB as published (Zhang, Zohren and Roberts, 2019) and a
+  CNN-LSTM. **Results pending**: the GPU runs have not been done yet.
+- Headline metric: macro F1 on the three test days (days 8, 9 and 10).
 
-This project compares five models across four prediction horizons (k=1,3,5,10) using the **FI-2010** dataset, demonstrating that specialised deep learning architectures (DeepLOB) substantially outperform classical ML baselines on directional classification tasks.
-
-## Overview
-
-### Models Evaluated
-- **Classical ML**: Logistic Regression, XGBoost, LightGBM (via PySpark + scikit-learn)
-- **Deep Learning**: DeepLOB, CNN-LSTM (PyTorch with GPU acceleration)
-
-### Key Findings
-- **DeepLOB achieves 0.71–0.73 macro F1** across prediction horizons, substantially outperforming classical models (0.54–0.65)
-- **CNN-LSTM validates temporal dynamics**: recovers to 0.62 F1 at longer horizons (k=10), from 0.47 at k=1, confirming LSTM contribution
-- **Classical ML peaks at k=3** (XGBoost: 0.65), then degrades as prediction window lengthens
-- **Stationary class dominance** (F1 0.56–0.88) indicates mild class imbalance; directional prediction (Down/Up) remains challenging
-
-## Dataset
-
-**FI-2010** (Ntakaris et al., 2018) - the standard public benchmark for LOB prediction.
-
-- **Source**: 5 NASDAQ Nordic stocks, 10 consecutive trading days
-- **Scale**: ~4 million snapshots
-- **Features**: 10 bid/ask levels × 4 variables (price, volume) = 40 features per LOB snapshot
-- **Target**: 3-class mid-price direction (Down / Stationary / Up) at k events ahead
-- **Horizons**: k ∈ {1, 3, 5, 10} (tick counts)
-
-**Raw data**: Clone [DeepLOB repo](https://github.com/zcakhaa/DeepLOB-Deep-Learning-for-Limit-Order-Books), place `.npy` files in `data/raw/`.
-
-## Project Structure
-
-```
-lob-benchmarking/
-├── data/
-│   ├── raw/              # FI-2010 .npy files
-│   └── processed/        # Parquet feature stores (train/val/test splits)
-│       ├── classical/    # Spark-normalized features
-│       └── deep/         # Pre-normalized features (0–1 range)
-├── src/
-│   ├── pipeline/         # Spark data pipeline
-│   │   ├── ingest.py     # Load .npy → Spark DataFrames
-│   │   └── preprocess.py # Normalisation, stratified splits, Parquet export
-│   ├── classical/        # Classical ML models
-│   │   ├── logistic.py   # Logistic Regression (baseline)
-│   │   ├── xgboost.py
-│   │   └── lightgbm.py
-│   ├── deep/             # PyTorch deep models
-│   │   ├── dataset.py    # LOB Dataset + DataLoader
-│   │   ├── deeplob.py    # DeepLOB: Inception + LSTM + output head
-│   │   └── cnn_lstm.py   # CNN-LSTM ablation (no Inception)
-│   └── evaluation/       # Metrics + visualisation
-│       ├── metrics.py    # F1 computation, table, heatmap, line chart
-│       └── plots.py      # Per-model plots (deprecated; see metrics.py)
-├── notebooks/
-│   └── lob_benchmarking.ipynb  # Colab training notebook (DeepLOB + CNN-LSTM)
-├── configs/
-│   ├── pipeline.yaml     # Spark config, data splits
-│   └── models.yaml       # Hyperparameters (batch size, lr, epochs, etc.)
-├── results/
-│   ├── metrics.csv       # Tabular results (all models × horizons)
-│   └── plots/
-│       ├── macro_f1_by_horizon.png      # Main line chart
-│       └── metrics_heatmap.png          # 4-panel heatmap (Down/Stat/Up/Macro)
-├── requirements.txt
-└── README.md
-```
-
-## Stack
-
-| Layer | Tools |
-|-------|-------|
-| Data pipeline | Apache Spark (PySpark) |
-| Classical ML | Spark MLlib, XGBoost, LightGBM, scikit-learn |
-| Deep learning | PyTorch (CPU/GPU) |
-| Feature store | Parquet (partitioned by horizon) |
-| Evaluation | scikit-learn, matplotlib, pandas |
-| Development | Google Colab (T4 GPU) |
+> **Earlier results retracted.** The results this repository showed before
+> December 2026 are withdrawn. They were typed into the code by hand, the
+> deep models were selected on the test set, and the horizons and up/down
+> classes were mislabelled (details under [What the audit found](#what-the-audit-found)).
+> Everything below was rerun from scratch. No hyperparameter was tuned.
 
 ## Results
 
-### Benchmark Table (Macro F1)
+### Classical models (main table)
 
-| Model | k=1 | k=3 | k=5 | k=10 |
-|-------|-----|-----|-----|------|
-| **Logistic Regression** | 0.406 | 0.444 | 0.440 | 0.437 |
-| **XGBoost** | 0.548 | **0.654** | 0.614 | 0.569 |
-| **LightGBM** | 0.536 | 0.644 | 0.604 | 0.555 |
-| **CNN-LSTM** | 0.472 | 0.467 | 0.486 | 0.621 |
-| **DeepLOB** | **0.710** | 0.594 | **0.690** | **0.732** |
+Macro F1 on test days 8-10, mean ± sample SD over seeds (n = number of seeds;
+logistic regression has no randomness, so one run). Horizon k in events.
+Machine: Apple M4, CPU. Data: FI-2010, no auction, fold 7, z-scored with the
+statistics of training days 1-7 (see [Data](#data)).
 
-**Notes:**
-- DeepLOB dominates on directional prediction (Down/Up F1: 0.61–0.69)
-- CNN-LSTM validates temporal learning: F1 recovers from 0.47→0.62 as horizon lengthens
-- Classical ML peaks at k=3, then degrades with longer windows
-- All scores are class-balanced macro F1; see heatmap for per-class breakdown
+| Model | k = 1 | k = 2 | k = 3 | k = 5 | k = 10 |
+|---|---|---|---|---|---|
+| Logistic regression | 0.402 (n=1) | 0.441 (n=1) | 0.435 (n=1) | 0.433 (n=1) | 0.427 (n=1) |
+| XGBoost | 0.540 ± 0.001 (n=3) | 0.653 ± 0.000 (n=3) | 0.609 ± 0.000 (n=3) | 0.563 ± 0.001 (n=3) | 0.504 ± 0.000 (n=3) |
+| LightGBM | 0.531 ± 0.001 (n=3) | 0.642 ± 0.000 (n=3) | 0.597 ± 0.001 (n=3) | 0.547 ± 0.001 (n=3) | 0.483 ± 0.002 (n=3) |
 
-### Visualisation
+Source: [`results/full/summary.md`](results/full/summary.md); every run's
+predictions, metrics and log are in `results/full/runs/`. Per test day:
+[`results/full/summary_by_day.md`](results/full/summary_by_day.md) (the tree
+models score between 0.47 and 0.66 on each of the three days).
 
-#### Macro F1 by Prediction Horizon
+![Macro F1 by horizon](results/full/plots/macro_f1_by_horizon.png)
 
-![Macro F1 by Horizon](results/plots/macro_f1_by_horizon.png)
+Per-class F1: [`results/full/plots/f1_by_class.png`](results/full/plots/f1_by_class.png).
 
-**Interpretation:**
-- **DeepLOB** (purple): stable 0.71–0.73; Inception module essential
-- **XGBoost/LightGBM** (orange/green): peak at k=3, then degrade
-- **CNN-LSTM** (red): dramatic recovery at k=10 (0.47→0.62); validates LSTM + temporal modeling
-- **Logistic** (blue): flat ~0.44; weak baseline
+### Deep models
 
-#### F1 Score Heatmap — All Models × Horizons
+| Model | k = 1 | k = 2 | k = 5 |
+|---|---|---|---|
+| DeepLOB | pending | pending | pending |
+| CNN-LSTM | pending | pending | pending |
 
-![Metrics Heatmap](results/plots/metrics_heatmap.png)
+Planned: three seeds per cell, on a Colab T4 GPU, with the same data and
+report as the classical table. A preflight on the T4 is done (see
+[Reproducing](#reproducing)); the runs are not.
 
-**Interpretation:**
-- **Rows**: Five models
-- **Columns per panel**: Down, Stationary, Up, Macro F1
-- **Color scale**: Red (low) → Yellow → Green (high)
-- **Key pattern**: Stationary class always easiest (0.56–0.88); directional classes (Down/Up) harder for classical ML and CNN-LSTM
+### Secondary table: the published rolling-normalised files
 
-## Training & Evaluation
+The same classical models on FI-2010's own z-score files, used as published.
+Machine: Apple M4, CPU.
 
-### Classical Models (PySpark)
+| Model | k = 1 | k = 2 | k = 3 | k = 5 | k = 10 |
+|---|---|---|---|---|---|
+| Logistic regression | 0.401 (n=1) | 0.441 (n=1) | 0.435 (n=1) | 0.433 (n=1) | 0.428 (n=1) |
+| XGBoost | 0.375 ± 0.002 (n=3) | 0.447 ± 0.001 (n=3) | 0.453 ± 0.001 (n=3) | 0.450 ± 0.001 (n=3) | 0.451 ± 0.001 (n=3) |
+| LightGBM | 0.368 ± 0.002 (n=3) | 0.447 ± 0.001 (n=3) | 0.446 ± 0.001 (n=3) | 0.440 ± 0.001 (n=3) | 0.419 ± 0.001 (n=3) |
 
-```bash
-python src/classical/logistic.py
-python src/classical/xgboost.py
-python src/classical/lightgbm.py
-```
+Source: [`results/published_zscore/summary.md`](results/published_zscore/summary.md),
+config `configs/published_zscore.yaml`.
 
-Trains on Spark DataFrames, evaluates on holdout test set, outputs per-horizon F1.
+The difference is in test days 9 and 10. The published files normalise each
+test day with the statistics of all days before it (days 1-8 for day 9, days
+1-9 for day 10), so those two days are on a different scale from the training
+data. On the published files the tree models score 0.49-0.66 on day 8 but
+0.20-0.40 on days 9 and 10; logistic regression hardly changes
+([`results/published_zscore/summary_by_day.md`](results/published_zscore/summary_by_day.md)).
+This is why the main table uses our own normalisation.
 
-### Deep Models (PyTorch)
+## What the audit found
 
-See `notebooks/lob_benchmarking.ipynb` for the full training workflow (Google Colab, T4 GPU):
+The repository was audited before any result was regenerated. What was
+wrong, and where the evidence is:
 
-```python
-# DeepLOB
-from src.deep.deeplob import DeepLOB
-model = DeepLOB(input_dim=40, seq_len=10, num_classes=3)
-# Train for 50 epochs with early stopping, checkpoint to Google Drive
+1. **Deep models selected on the test set.** The old training code computed
+   its "validation" loss on the test loader and kept the checkpoint with the
+   lowest one, then reported test F1 for that checkpoint
+   (`git show 96252c4:src/deep/deeplob.py`, lines 165-211; the same in
+   `src/deep/cnn_lstm.py`). Those deep-model scores are leaked. Now the
+   validation split is the last 20% of each stock's training rows, and the
+   test days are evaluated once, after training (`src/deep/train.py`).
+2. **Results typed in by hand.** The old results table and plots were built
+   from a dictionary of F1 values written into the code, with no run outputs
+   behind them (`git show e07b49e^:src/evaluation/metrics.py`). Now the report
+   is built only from run folders, and recomputes F1 from each run's
+   predictions (`src/report.py`).
+3. **Horizons and classes mislabelled.** The old code read only the first
+   four of FI-2010's five label rows and called them k = 1, 3, 5, 10; the
+   rows are for 1, 2, 3, 5 and 10 events (Ntakaris et al.). It also
+   subtracted 1 from the raw labels and called class 0 "down", while the
+   dataset record says "1" is an up-movement, so up and down were swapped
+   (`git show 7f14942^:src/pipeline/ingest.py`, lines 73-76). Fixed in
+   7f14942; the mapping is pinned by a test (`tests/test_fi2010.py`).
+4. **The published labelling rules do not reproduce the shipped labels.**
+   See [Labels](#labels).
+5. **Normalisation differs on test days 9 and 10.** See the secondary table
+   above and [Data](#data).
 
-# CNN-LSTM (ablation)
-from src.deep.cnn_lstm import CNNLSTM
-model = CNNLSTM(input_dim=40, seq_len=10, num_classes=3)
-# Validates Inception module contribution
-```
+## Data
 
-Both use class-weighted cross-entropy loss and label smoothing (α=0.1) to handle class imbalance.
+**FI-2010** (Ntakaris et al., 2018): limit order book data for five stocks
+over ten trading days, published on Fairdata under the
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
+licence (rights holder: BigDataFinance). Record:
+urn:nbn:fi:csc-kata20170601153214969115,
+<https://etsin.fairdata.fi/dataset/73eb48d7-4dbc-4a10-a52a-da745b47a649>.
 
-### Generate Benchmark Plots
+**This repository does not redistribute the dataset.** Download it yourself
+(Fairdata's download needs a browser), then verify and extract it:
 
-```bash
-python src/evaluation/metrics.py
-```
+    bash fetch_data.sh <path to the downloaded zip>
 
-Produces:
-- `results/metrics.csv` — tabular results
-- `results/plots/macro_f1_by_horizon.png` — trend analysis
-- `results/plots/metrics_heatmap.png` — per-class heatmap (4 panels)
+`fetch_data.sh` checks `BenchmarkDatasets.zip` against its published sha256
+(`cea93692...f664`) and each of the eight extracted files against
+[`checksums/fi2010.sha256`](checksums/fi2010.sha256), and stops on any
+mismatch. The only FI-2010 data in the repository is a small excerpt used by
+the tests and CI (`tests/data/fi2010_sample/`, the first 300 or 100
+snapshots of each stock per file, values unchanged), with its attribution and
+changes described in
+[`tests/data/fi2010_sample/README.md`](tests/data/fi2010_sample/README.md).
 
-## Key Insights
+**Split.** Fold 7, no auction periods: train on days 1-7, test on days 8, 9
+and 10. Validation: the last 20% of each stock's training rows, with a gap
+before them so that no window or label horizon crosses into it.
 
-1. **Architecture specialisation matters**: DeepLOB's Inception module (vs CNN-LSTM baseline) adds ~0.20–0.25 macro F1 on directional classes
-2. **Temporal dynamics dominate at longer horizons**: CNN-LSTM F1 jumps 0.47→0.62 from k=1→k=10, suggesting LSTM captures sequential patterns
-3. **Classical ML suffers from temporal collapse**: XGBoost/LightGBM peak at k=3 then degrade; they lack built-in temporal modeling
-4. **Class imbalance is real**: Stationary class (~40% of data) achieves 0.76+ F1; Down/Up (each ~30%) struggle at 0.30–0.70
-5. **Stride-2 convolutions harm short windows**: Early experiments with stride-2 on T=10 collapsed temporal dimension; removed in final models
+**Normalisation.** Z-score, as in the DeepLOB paper, but computed here: the
+decimal-precision (DecPre) files are z-scored per feature with the mean and
+SD of all snapshots of training days 1-7, all stocks pooled, for all four
+files. The same code reproduces the published z-score training file and test
+day 8 (which use those same statistics) to within 5e-4, checked at every
+ingest and in the tests. **Test days 9 and 10 are our own normalisation**: no
+published file normalises them with the training days' statistics, so the
+check above is the only one available for them. The published files' rolling
+statistics were found by matching them against the DecPre files; the dataset
+paper does not say which days its statistics cover. Details and caveats:
+[`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md#data-and-normalisation).
 
-## References
+## Labels
 
-- Ntakaris et al. (2018). [Benchmark Dataset for Mid-Price Forecasting of Limit Order Book Data with Machine Learning Methods](https://arxiv.org/abs/1809.03118). *arXiv:1809.03118*.
-- Zhang et al. (2019). [DeepLOB: Deep Learning for Limit Order Books](https://arxiv.org/abs/1808.03668). *arXiv:1808.03668*.
+The models use FI-2010's shipped labels, read with the dataset record's
+"1 = up", and are scored with macro F1.
 
+Two published rules describe how such labels are made. The dataset paper
+(Ntakaris et al., Eq. 8) compares the mean of the next k mid-prices with the
+current mid-price, with a threshold of 0.002; the DeepLOB paper's Eq. 3 is
+the same rule, which it says FI-2010 uses (its Eq. 4 compares the means of
+the previous and next k mid-prices, for its own LSE data).
+`scripts/check_labels.py` applies both rules to the DecPre files and compares
+them with the shipped labels
+([`results/label_check/label_check.md`](results/label_check/label_check.md)):
+
+- the shipped labels mark 36-75% of rows as moves, depending on k; Eq. 8
+  with threshold 0.002 marks at most 0.2%;
+- exact agreement with Eq. 8 at threshold 0.002 is 0.25-0.64, about the
+  share of rows the shipped labels mark stationary (the rule marks almost
+  every row stationary);
+- with the threshold set so that the rule marks as many moves as the shipped
+  labels, agreement is 0.51-0.64 for Eq. 8 and 0.65-0.81 for Eq. 4.
+
+So neither rule, in the variants tried, reproduces the labels. Any
+explanation of the gap would be a guess; none is offered. The direction is
+only weakly checked: among rows labelled up or down, the sign of the Eq. 8
+return agrees with "1 = up" for 54-67% of rows.
+
+**Horizons** are named in events, 1, 2, 3, 5 and 10, as in the dataset paper.
+The deep models run on k = 1, 2 and 5. Taking these to be the DeepLOB paper's
+k = 10, 20 and 50 is our inference: the paper does not say which label rows
+it used, but every k it uses is ten times one of the label horizons.
+
+## DeepLOB
+
+`src/deep/deeplob.py` follows the paper's architecture (Figures 3 and 4,
+Sec. IV-B) and training setup (Sec. V-A): input of the 100 most recent
+snapshots x 40 features, three convolution blocks, an Inception module, a
+64-unit LSTM, cross-entropy loss, Adam with learning rate 0.01 and epsilon 1,
+batch size 32, and stopping once validation accuracy has not improved for 20
+epochs (capped at 100 epochs; the paper reports "about 100"). The model has
+"about 60,000" parameters, as the paper says; counted in Keras's convention
+it has 60,691 (our count), and PyTorch reports 60,947.
+
+Before any run it was audited item by item against the paper
+([table](docs/REPRODUCIBILITY.md#deeplob-against-the-paper-audit)). Three
+things were changed to match the Keras setup the paper says it used:
+Keras's form of the Adam update (it adds epsilon before the bias
+correction), Keras's default weight initialisation (an inference from
+"built using Keras"; the paper gives none), and keeping the last partial
+batch of each epoch. What the paper does not state (Adam's betas, the
+validation split, which checkpoint is tested, the LSTM gate function, the
+mapping of k to label rows) is listed as unknown there.
+
+**No replication claim.** Our setup is close to the paper's Setup 2 (train on
+days 1-7, test on days 8-10), but the validation split and model selection
+may differ, and the paper's metrics look like class-weighted averages
+(recall equals accuracy in every row), while ours is macro F1. Our numbers
+will not be put side by side with the paper's as a replication.
+
+The CNN-LSTM keeps the repository's original architecture and training
+setup.
+
+## Reproducing
+
+Requirements: [uv](https://docs.astral.sh/uv/) 0.13.17, Java 17 or 21 (for
+Spark), about 10 GB of free disk for the full workflow.
+
+    uv sync --frozen                                                      # locked environment (Python 3.12)
+    bash fetch_data.sh <downloaded zip>                                   # verify and extract the data
+    uv run snakemake ingest --cores 4 --configfile configs/full.yaml      # 1. data store
+    uv run snakemake classical --cores 4 --configfile configs/full.yaml   # 2. classical runs + report
+
+The workflow has two steps on purpose. Runs do not depend on the data store
+in Snakemake's graph, so rebuilding the store never silently reruns or skips
+them; instead a run stops if the store is missing, the report refuses any run
+made on a different store, and the workflow fails at the end if anything
+requested is missing. Why: [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md#workflow).
+
+**Smoke test without the full data.** The tests and a smoke version of the
+workflow run on the committed sample, locally or in Docker:
+
+    uv run pytest -q
+    docker build -t lob-benchmarking .
+    docker run --rm lob-benchmarking      # tests, then the two-step smoke workflow
+
+CI (`.github/workflows/ci.yml`) runs the same on every push.
+
+**Deep models (GPU).** `notebooks/lob-bench.ipynb` runs them on Google Colab
+at a fixed commit, in the same locked environment with the CUDA build of
+PyTorch. It holds no model code. Part A, a preflight, is done and committed
+(`results/colab_preflight/`): on a Tesla T4, two runs with the same seed gave
+identical weights and training histories for both models, and one epoch on
+the full data took 86 s for DeepLOB and 40 s for CNN-LSTM. Part B runs the
+models, saving after every epoch so a lost session resumes where it stopped.
+
+**Determinism.** Seeds, deterministic PyTorch and LightGBM settings, and
+fixed thread counts make repeated runs on the same machine identical;
+`tests/test_smoke.py` checks this for every model. Results are not expected
+to match bit for bit across platforms or thread counts. Details, and what is
+not deterministic: [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md).
+
+## Layout
+
+    fetch_data.sh, checksums/   verify and extract FI-2010
+    Snakefile, configs/         workflow; full, smoke and secondary configs
+    src/fi2010.py               file format, labels, stock boundaries, splits, windows
+    src/pipeline/ingest.py      Spark ingest and normalisation -> Parquet store
+    src/classical/, src/deep/   models; src/run.py runs one (model, horizon, seed)
+    src/report.py               tables and plots from run folders only
+    scripts/                    sample maker, label check, Colab preflight
+    results/                    committed run folders and reports
+    tests/                      unit, smoke and determinism tests
+    docs/REPRODUCIBILITY.md     environment, workflow, data, determinism, audits
+
+## Citing
+
+See [`CITATION.cff`](CITATION.cff). Please also cite the dataset and the
+papers this work builds on:
+
+- Ntakaris, A., Magris, M., Kanniainen, J., Gabbouj, M. and Iosifidis, A.
+  (2018). Benchmark dataset for mid-price forecasting of limit order book
+  data with machine learning methods. *Journal of Forecasting* 37(8),
+  852-866. doi:10.1002/for.2543. [arXiv:1705.03233](https://arxiv.org/abs/1705.03233).
+  (The old README cited arXiv:1809.03118, which is a different paper.)
+- Ntakaris, A., Magris, M., Kanniainen, J., Gabbouj, M. and Iosifidis, A.
+  (2017). Benchmark Dataset for Mid-Price Forecasting of Limit Order Book
+  Data with Machine Learning Methods [dataset]. Fairdata.
+  urn:nbn:fi:csc-kata20170601153214969115. CC BY 4.0.
+- Zhang, Z., Zohren, S. and Roberts, S. (2019). DeepLOB: Deep convolutional
+  neural networks for limit order books. *IEEE Transactions on Signal
+  Processing* 67(11), 3001-3012. doi:10.1109/TSP.2019.2907260.
+  [arXiv:1808.03668](https://arxiv.org/abs/1808.03668).
+
+## Licence
+
+Code: [MIT](LICENSE). The FI-2010 data is not part of this repository's
+licence; it is CC BY 4.0 (see [Data](#data)).

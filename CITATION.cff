@@ -1,0 +1,90 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite it as below, and also cite the
+  FI-2010 dataset and the papers it builds on (listed under references).
+type: software
+title: "LOB benchmarking: mid-price direction on FI-2010"
+abstract: >-
+  A reproducible benchmark of classical (logistic regression, XGBoost,
+  LightGBM) and deep (DeepLOB, CNN-LSTM) models for mid-price direction
+  prediction on the FI-2010 limit order book dataset.
+authors:
+  - family-names: Troizi
+    given-names: Theodora
+version: 0.2.0
+license: MIT
+repository-code: "https://github.com/theodoratrz/lob-benchmarking"
+keywords:
+  - limit order book
+  - FI-2010
+  - DeepLOB
+  - reproducibility
+  - benchmark
+references:
+  - type: data
+    title: "Benchmark Dataset for Mid-Price Forecasting of Limit Order Book Data with Machine Learning Methods"
+    authors:
+      - family-names: Ntakaris
+        given-names: Adamantios
+      - family-names: Magris
+        given-names: Martin
+      - family-names: Kanniainen
+        given-names: Juho
+      - family-names: Gabbouj
+        given-names: Moncef
+      - family-names: Iosifidis
+        given-names: Alexandros
+    year: 2017
+    publisher:
+      name: "Fairdata (IDA)"
+    identifiers:
+      - type: other
+        value: "urn:nbn:fi:csc-kata20170601153214969115"
+        description: Fairdata record identifier
+    url: "https://etsin.fairdata.fi/dataset/73eb48d7-4dbc-4a10-a52a-da745b47a649"
+    license: CC-BY-4.0
+    notes: "Rights holder: BigDataFinance. Not redistributed in this repository, apart from a small test excerpt."
+  - type: article
+    title: "Benchmark dataset for mid-price forecasting of limit order book data with machine learning methods"
+    authors:
+      - family-names: Ntakaris
+        given-names: Adamantios
+      - family-names: Magris
+        given-names: Martin
+      - family-names: Kanniainen
+        given-names: Juho
+      - family-names: Gabbouj
+        given-names: Moncef
+      - family-names: Iosifidis
+        given-names: Alexandros
+    journal: "Journal of Forecasting"
+    volume: 37
+    issue: 8
+    start: 852
+    end: 866
+    year: 2018
+    doi: 10.1002/for.2543
+    identifiers:
+      - type: url
+        value: "https://arxiv.org/abs/1705.03233"
+        description: "arXiv:1705.03233"
+  - type: article
+    title: "DeepLOB: Deep Convolutional Neural Networks for Limit Order Books"
+    authors:
+      - family-names: Zhang
+        given-names: Zihao
+      - family-names: Zohren
+        given-names: Stefan
+      - family-names: Roberts
+        given-names: Stephen
+    journal: "IEEE Transactions on Signal Processing"
+    volume: 67
+    issue: 11
+    start: 3001
+    end: 3012
+    year: 2019
+    doi: 10.1109/TSP.2019.2907260
+    identifiers:
+      - type: url
+        value: "https://arxiv.org/abs/1808.03668"
+        description: "arXiv:1808.03668"

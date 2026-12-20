@@ -21,8 +21,9 @@ SUMS="$REPO_DIR/checksums/fi2010.sha256"
 RAW_DIR="$REPO_DIR/data/raw"
 INNER_PATH="published/BenchmarkDatasets/BenchmarkDatasets.zip"
 # Fold 7 (train on days 1-7, test on days 8, 9, 10), no auction periods.
-# Models use the z-score files; the DecPre files give the stock boundaries
-# (src/pipeline/ingest.py), since z-scored prices hide the jump between stocks.
+# configs/full.yaml z-scores the DecPre files itself (training-day statistics)
+# and checks the result against the published z-score files; the secondary
+# config (configs/published_zscore.yaml) uses the z-score files as published.
 MEMBERS=(
   "BenchmarkDatasets/NoAuction/1.NoAuction_Zscore/NoAuction_Zscore_Training/Train_Dst_NoAuction_ZScore_CF_7.txt"
   "BenchmarkDatasets/NoAuction/1.NoAuction_Zscore/NoAuction_Zscore_Testing/Test_Dst_NoAuction_ZScore_CF_7.txt"
