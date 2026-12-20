@@ -39,6 +39,10 @@ def write_config(cfg: dict, path: str) -> str:
 
 
 def run(config: str, model: str, out: str) -> dict:
+    # Every preflight run starts from scratch: an existing folder would be
+    # resumed from its saved state (src/deep/train.py), not retrained.
+    if os.path.exists(out):
+        raise FileExistsError(f"{out} exists: remove the preflight folder to run the preflight again")
     cmd = [sys.executable, "-m", "src.run", "--config", config, "--model", model,
            "--horizon", "1", "--seed", "0", "--out", out]
     print("+", " ".join(cmd), flush=True)

@@ -9,6 +9,12 @@ Writes to --out:
     metrics.json         F1 per class, macro F1, accuracy, confusion matrix,
                          params, run info, environment (hardware, versions, git)
     run.log              everything printed during the run
+Deep models also write epochs.jsonl and resume_state.pt after every epoch, and
+continue from resume_state.pt if it exists (see src/deep/train.py).
+
+--abort-if-single-class-after N (deep models): stop the run if every
+validation prediction is one class at the end of epoch N; writes aborted.json,
+no predictions or metrics, and exits with code 3.
 """
 from __future__ import annotations
 
@@ -24,7 +30,9 @@ import numpy as np
 import yaml
 
 from src import fi2010
-from src.repro import environment, file_sha256, set_seed
+from src.repro import _git, environment, file_sha256, set_seed
+
+EXIT_ABORTED = 3
 
 MODELS = {
     "logistic": ("src.classical.logistic", None),
@@ -68,7 +76,8 @@ def scores(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     }
 
 
-def run(config_path: str, model: str, horizon: int, seed: int, out: str) -> dict:
+def run(config_path: str, model: str, horizon: int, seed: int, out: str,
+        abort_single_class_after: int | None = None, _interrupt_after_epoch: int | None = None) -> dict:
     with open(config_path, "rb") as f:
         config_bytes = f.read()
     cfg = yaml.safe_load(config_bytes)
@@ -88,8 +97,16 @@ def run(config_path: str, model: str, horizon: int, seed: int, out: str) -> dict
     if cls_name is None:
         result = module.fit_predict(cfg, params, horizon, seed, out)
     else:
+        import torch
+
         from src.deep.train import fit_predict
-        result = fit_predict(getattr(module, cls_name), module.INPUT_LAYOUT, cfg, params, horizon, seed, out)
+        run_key = {"git_commit": _git("rev-parse", "HEAD"), "config_sha256": hashlib.sha256(config_bytes).hexdigest(),
+                   "data_manifest_sha256": data_manifest_sha256, "model": model, "horizon": horizon,
+                   "seed": seed, "torch": torch.__version__,
+                   "device": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu"}
+        result = fit_predict(getattr(module, cls_name), module.INPUT_LAYOUT, cfg, params, horizon, seed, out,
+                             run_key=run_key, abort_single_class_after=abort_single_class_after,
+                             _interrupt_after_epoch=_interrupt_after_epoch)
     elapsed = time.time() - t0
 
     y_true = np.asarray(result["y_true"], dtype=np.int64)
@@ -126,13 +143,24 @@ def main() -> None:
     parser.add_argument("--horizon", required=True, type=int, choices=list(fi2010.HORIZONS))
     parser.add_argument("--seed", required=True, type=int)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--abort-if-single-class-after", type=int, default=None, metavar="EPOCH")
     args = parser.parse_args()
     os.makedirs(args.out, exist_ok=True)
-    with open(os.path.join(args.out, "run.log"), "w") as log:
+    if args.abort_if_single_class_after is not None and MODELS[args.model][1] is None:
+        parser.error("--abort-if-single-class-after applies to deep models only")
+    resuming = os.path.exists(os.path.join(args.out, "resume_state.pt"))
+    with open(os.path.join(args.out, "run.log"), "a" if resuming else "w") as log:
         sys.stdout = Tee(sys.__stdout__, log)
         sys.stderr = Tee(sys.__stderr__, log)
         try:
-            run(args.config, args.model, args.horizon, args.seed, args.out)
+            run(args.config, args.model, args.horizon, args.seed, args.out,
+                abort_single_class_after=args.abort_if_single_class_after)
+        except Exception as e:
+            if type(e).__name__ != "RunAborted":
+                raise
+            print(str(e))
+            sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
+            sys.exit(EXIT_ABORTED)
         finally:
             sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
 

@@ -70,8 +70,32 @@ class LOBDataset(Dataset):
         return x.unsqueeze(0), torch.tensor(self.labels[start + self.T - 1])
 
 
+class EpochShuffleSampler(torch.utils.data.Sampler):
+    """
+    A fresh random order of the training windows every epoch, fixed by
+    (seed, epoch) alone. Call set_epoch(e) before each epoch. Because the order
+    does not depend on how many random numbers were drawn before, a run resumed
+    from a checkpoint sees exactly the batches an uninterrupted run would.
+    """
+
+    def __init__(self, n: int, seed: int):
+        self.n, self.seed, self.epoch = n, seed, 1
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = epoch
+
+    def __iter__(self):
+        state = np.random.SeedSequence([self.seed, self.epoch]).generate_state(2, dtype=np.uint32)
+        g = torch.Generator()
+        g.manual_seed(int(state[0]) << 32 | int(state[1]))
+        return iter(torch.randperm(self.n, generator=g).tolist())
+
+    def __len__(self) -> int:
+        return self.n
+
+
 def make_loaders(cfg: dict, params: dict, horizon: int, layout: str, seed: int):
-    """Train (shuffled with a seeded generator), val and test loaders."""
+    """Train (shuffled per epoch, see EpochShuffleSampler), val and test loaders."""
     from torch.utils.data import DataLoader
 
     from src.repro import seed_worker, torch_generator
@@ -88,6 +112,9 @@ def make_loaders(cfg: dict, params: dict, horizon: int, layout: str, seed: int):
     train_ds, val_ds, test_ds = (
         LOBDataset(parquet_dir, split, horizon=horizon, T=T, layout=layout, max_windows=cap.get(split))
         for split in ("train", "val", "test"))
-    return (DataLoader(train_ds, shuffle=True, drop_last=True, generator=torch_generator(seed), **common),
+    # The generator only seeds the DataLoader workers (the datasets use no
+    # randomness); shuffling comes from the sampler.
+    return (DataLoader(train_ds, sampler=EpochShuffleSampler(len(train_ds), seed), drop_last=True,
+                       generator=torch_generator(seed), **common),
             DataLoader(val_ds, shuffle=False, **common),
             DataLoader(test_ds, shuffle=False, **common))

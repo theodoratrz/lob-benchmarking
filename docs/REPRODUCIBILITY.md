@@ -114,7 +114,7 @@ Every run calls `src.repro.set_seed(seed, threads, use_torch)` first.
 |---|---|
 | Python, NumPy | `random.seed`, `np.random.seed` |
 | PyTorch | `torch.manual_seed` (all devices), `torch.use_deterministic_algorithms(True)`, cuDNN deterministic and benchmark off, `CUBLAS_WORKSPACE_CONFIG=:4096:8`, fixed thread count |
-| DataLoader | shuffling uses its own seeded `torch.Generator`; each worker seeds NumPy/random from its torch seed |
+| DataLoader | training order for epoch e is a permutation fixed by (seed, e) alone (`EpochShuffleSampler`), so a resumed run sees the same batches; each worker seeds NumPy/random from its torch seed (the datasets use no randomness) |
 | Mixed precision | off (fp32 throughout) |
 | Spark | `local[threads]`, fixed shuffle and default parallelism, adaptive execution off, inputs sorted by (file, stock, row); Spark-to-pandas results re-sorted by the same keys |
 | Logistic regression (Spark L-BFGS) | no randomness; one run per horizon |
@@ -136,9 +136,10 @@ models that use randomness. This passes on macOS (Apple M4, CPU).
   prediction. Reported numbers therefore name the machine they came from.
 - **CUDA.** `torch.use_deterministic_algorithms(True)` makes PyTorch raise an
   error, rather than silently run, if a model uses an operation that has no
-  deterministic CUDA implementation. Whether the deep models hit one on the
-  Colab T4 is checked in the first Colab run; anything found is listed here.
-  CPU and CUDA results are not expected to match each other.
+  deterministic CUDA implementation. Neither deep model hit one on the Colab
+  T4, and repeated runs there were identical (see the preflight below).
+  CPU and CUDA results are not expected to match each other, and results on
+  another GPU type are not expected to match the T4's.
 - **Wall-clock times** (`train_seconds`, per-epoch seconds) and the
   `environment` block of `metrics.json` differ between runs by design and
   are excluded from the determinism test.
@@ -164,12 +165,79 @@ models that use randomness. This passes on macOS (Apple M4, CPU).
    history and checkpoint weights; then one timed epoch per model on the full
    data. Its outputs come back as `colab_preflight.zip` and are reviewed
    before any full run.
-6. **Full runs**: `snakemake deep`, with the run folders on Drive so a
-   disconnect loses at most the run in progress. Each run writes
-   `predictions.parquet`, `run.log` and `metrics.json`, whose `environment`
-   block records Python, every library version, torch thread count and
-   deterministic flag, CUDA, cuDNN, GPU name, NVIDIA driver, CPU, OS,
-   `CUBLAS_WORKSPACE_CONFIG`, git commit and dirty flag, and the sha256 of
-   `uv.lock`, the config and the data manifest.
-7. The run folders come back as a zip (checkpoints excluded), to be checked
-   and committed outside Colab. Nothing is pushed from Colab.
+6. **Deep runs** (Part B): one `python -m src.run` process per
+   (model, k, seed) in a list; only the DeepLOB pilot is enabled. Run folders
+   are on Drive. Each run writes `predictions.parquet`, `run.log` and
+   `metrics.json`, whose `environment` block records Python, every library
+   version, torch thread count and deterministic flag, CUDA, cuDNN, GPU name,
+   NVIDIA driver, CPU, OS, `CUBLAS_WORKSPACE_CONFIG`, git commit and dirty
+   flag, and the sha256 of `uv.lock`, the config and the data manifest.
+7. The run folders come back as a zip (weights and saved states excluded),
+   to be checked and committed outside Colab. Nothing is pushed from Colab.
+
+### Preflight result (Tesla T4, commit a44efa9)
+
+Committed in `results/colab_preflight/` (`preflight.json` and every run
+folder). Environment: Colab, Tesla T4, NVIDIA driver 580.82.07, CUDA 13.2,
+cuDNN 9.28.1, torch 2.16.0, Python 3.12.3. The data store built on Colab has
+the same manifest checksum as the one built on the Apple M4
+(`3d6692e6...`), so both used identical data.
+
+- **Determinism.** For both models the two seed-0 runs had identical
+  test predictions, training history (losses and accuracies per epoch),
+  checkpoint weights (`torch.equal` on every tensor) and macro F1.
+  For CNN-LSTM this is a real test: it predicted all three classes
+  (340 / 2,267 / 2,393 down / stationary / up on the 5,000 test windows).
+  **For DeepLOB the identical prediction files are trivially identical:
+  after 2 epochs it predicted "stationary" for all 5,000 windows, in both
+  runs.** Its determinism rests on the bit-identical checkpoint weights and
+  loss history, not on the predictions.
+- **Epoch time on the full data** (train plus validation, fp32): DeepLOB
+  86 s (202,762 training windows, batch 32), CNN-LSTM 40 s (203,212, batch
+  256). Projected for 9 runs each: DeepLOB 4.5 h if every run stops early at
+  the first opportunity (21 epochs) and 21.5 h if every run reaches the
+  100-epoch cap; CNN-LSTM 1.6 h (16 epochs) to 5 h (50-epoch cap).
+- **DeepLOB after one full epoch** also predicted only "stationary" on the
+  test days (macro F1 0.276; validation accuracy 0.580, the share of
+  stationary labels). One epoch says nothing about later epochs; this is
+  what the pilot looks at.
+
+The preflight ran before the change to per-epoch shuffling
+(`EpochShuffleSampler`), so later runs do not reproduce its numbers bit for
+bit; the determinism property it tested is unchanged, and
+`tests/test_resume.py` covers the new code.
+
+### Resuming a run
+
+After every epoch a deep run writes `epochs.jsonl` (train and validation
+loss and accuracy, validation macro F1, validation predicted-class counts,
+learning rate, epoch time) and `resume_state.pt` (weights, optimiser and
+scheduler state, epoch counter, early-stopping state, best weights so far,
+history, and the torch, CUDA, NumPy and Python RNG states), written to a
+temporary file and renamed so a session that dies mid-write leaves the
+previous state. If `resume_state.pt` exists when the run starts, it
+continues after the saved epoch. The state records a key (git commit,
+config and data-store checksums, model, horizon, seed, torch version, GPU
+name, abort rule) and a state with a different key is refused rather than
+resumed. `tests/test_resume.py` checks on CPU that a run interrupted after
+epoch 2 and resumed gives the same history, best epoch, test predictions and
+weights as an uninterrupted run, that another run's state is refused, and
+the abort rule below.
+
+### DeepLOB pilot (planned, not run)
+
+One run before the grid: DeepLOB, k = 5, seed 0, with the settings in
+`configs/full.yaml` unchanged (the paper's setup: Adam lr 0.01, epsilon 1,
+batch 32, unweighted cross-entropy, early stop after 20 epochs without a
+better validation accuracy, cap 100 epochs), fp32, no speed changes. Its
+purpose is to see whether DeepLOB gets past predicting one class and how
+many epochs it runs, before the cost of the grid is decided. At most about
+2.4 h on a T4. Its folder is the grid's DeepLOB k = 5 seed 0 run.
+
+**Abort rule, fixed before any pilot result:** at the end of epoch 10, if
+every validation prediction is the same class, the run stops. It writes
+`aborted.json` (the rule, the epoch, the class counts and the history),
+does not evaluate the test split, writes no predictions or metrics, and
+exits with code 3; the notebook then stops. The rule is checked once, at
+epoch 10. It is not used to change any setting: the run ends and the next
+step is decided from the logs.
