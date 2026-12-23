@@ -267,7 +267,7 @@ torch's Adam, PyTorch's default initialisation and `drop_last` true
 dropout, learning rate 0.0001, larger batches, decimal-precision data, about
 142,000 parameters) and was not used as the reference.
 
-### DeepLOB pilot (planned, not run)
+### DeepLOB pilot
 
 One run before the grid: DeepLOB, k = 5, seed 0, with the settings in
 `configs/full.yaml` unchanged (the paper's setup: Adam lr 0.01, epsilon 1 in
@@ -287,3 +287,21 @@ does not evaluate the test split, writes no predictions or metrics, and
 exits with code 3; the notebook then stops. The rule is checked once, at
 epoch 10. It is not used to change any setting: the run ends and the next
 step is decided from the logs.
+
+**Pilot result** (`results/full/runs/deeplob/h5/seed0/`): run on Colab, Tesla
+T4, driver 580.82.07, CUDA 13.2, torch 2.16.0, at commit `298cc17`
+(`git_dirty` false), config and data-store checksums equal to this
+repository's (`635bdf33...`, `3d6692e6...`). Not resumed. At epoch 10 the
+validation predictions were 18,764 down, 15,497 stationary and 16,192 up, so
+the abort rule did not stop it. The best validation accuracy was 0.7525 at
+epoch 37; none of epochs 38-57 beat it, so training stopped after epoch 57.
+Epochs took 87.5-93.3 s (5,131 s for the whole run, including data loading and the test
+predictions). Test macro F1 0.7746, accuracy 0.7915 (138,102 test windows),
+recomputed from `predictions.parquet` on the Apple M4 with the same values.
+The `.pt` files (weights and saved state) are not committed.
+
+Before the pilot, a diagnostic run of the first 10 epochs with the same code
+and config on the Apple M4 CPU (not kept, not a result) showed the same
+pattern: all three classes predicted from epoch 2 on, validation macro F1
+0.7143 at epoch 10 (T4: 0.7097). CPU and GPU arithmetic differ, so the
+numbers are close but not equal.

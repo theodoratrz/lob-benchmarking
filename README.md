@@ -9,7 +9,8 @@ named with each table.
 - Classical models: logistic regression (Spark MLlib), XGBoost, LightGBM.
   Results below (Apple M4, CPU).
 - Deep models: DeepLOB as published (Zhang, Zohren and Roberts, 2019) and a
-  CNN-LSTM. **Results pending**: the GPU runs have not been done yet.
+  CNN-LSTM. One DeepLOB run is done (k = 5, seed 0, Colab Tesla T4); the
+  other deep runs are pending.
 - Headline metric: macro F1 on the three test days (days 8, 9 and 10).
 
 > **Earlier results retracted.** The results this repository showed before
@@ -46,12 +47,20 @@ Per-class F1: [`results/full/plots/f1_by_class.png`](results/full/plots/f1_by_cl
 
 | Model | k = 1 | k = 2 | k = 5 |
 |---|---|---|---|
-| DeepLOB | pending | pending | pending |
+| DeepLOB | pending | pending | 0.7746 (n = 1: seed 0) |
 | CNN-LSTM | pending | pending | pending |
 
-Planned: three seeds per cell, on a Colab T4 GPU, with the same data and
-report as the classical table. A preflight on the T4 is done (see
-[Reproducing](#reproducing)); the runs are not.
+Macro F1 on the test days (8-10). Machine: Google Colab, Tesla T4 GPU
+(driver 580.82.07, torch 2.16.0), commit `298cc17`. The k = 5 DeepLOB cell is
+the single pilot run
+([`results/full/runs/deeplob/h5/seed0/metrics.json`](results/full/runs/deeplob/h5/seed0/metrics.json)):
+early stopping after epoch 57, test scored with the epoch-37 weights (best
+validation accuracy). One seed is not a mean; it is not comparable with the
+paper's figures (see [DeepLOB](#deeplob)).
+
+Planned: three seeds per cell, on a Colab T4 GPU, with the same data as the
+classical table. A preflight on the T4 is done (see
+[Reproducing](#reproducing)); the other runs are not.
 
 ### Secondary table: the published rolling-normalised files
 
