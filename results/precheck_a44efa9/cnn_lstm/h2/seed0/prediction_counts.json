@@ -1,0 +1,14 @@
+{
+  "source": "predictions.parquet of this run (not committed): counts of y_pred and y_true",
+  "n_test": 139452,
+  "y_pred": {
+    "down": 28811,
+    "stationary": 84920,
+    "up": 25721
+  },
+  "y_true": {
+    "down": 25482,
+    "stationary": 86538,
+    "up": 27432
+  }
+}

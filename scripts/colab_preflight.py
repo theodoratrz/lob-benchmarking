@@ -68,6 +68,12 @@ def main() -> None:
     parser.add_argument("--config", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    # Refuse before writing anything: the preflight folder is committed, and
+    # rewriting its config.yaml first would leave the checkout modified (every
+    # later run would then record git_dirty true).
+    if os.path.exists(args.out):
+        raise FileExistsError(f"{args.out} exists: the preflight has been run; remove the folder "
+                              f"to run it again")
     with open(args.config) as f:
         base = yaml.safe_load(f)
 

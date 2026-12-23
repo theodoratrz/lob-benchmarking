@@ -1,0 +1,26 @@
+device=cuda horizon=2 seed=2
+windows: train=202762 val=50453 test=138102
+training setup: {'class_weighted': False, 'label_smoothing': 0.0, 'adam_eps': 1.0, 'lr_schedule': 'none', 'monitor': 'val_accuracy'}
+epoch=1 train_loss=1.0397 train_acc=0.5015 val_loss=1.0619 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=91.1438
+epoch=2 train_loss=1.0388 train_acc=0.5015 val_loss=1.0622 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=90.2249
+epoch=3 train_loss=1.0388 train_acc=0.5015 val_loss=1.0624 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=88.4579
+epoch=4 train_loss=1.0388 train_acc=0.5015 val_loss=1.0631 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=87.1777
+epoch=5 train_loss=1.0388 train_acc=0.5015 val_loss=1.0631 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=87.8476
+epoch=6 train_loss=1.0388 train_acc=0.5015 val_loss=1.0624 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=87.5860
+epoch=7 train_loss=1.0388 train_acc=0.5015 val_loss=1.0624 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.3645
+epoch=8 train_loss=1.0388 train_acc=0.5015 val_loss=1.0625 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=85.5263
+epoch=9 train_loss=1.0387 train_acc=0.5015 val_loss=1.0614 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.1982
+epoch=10 train_loss=1.0387 train_acc=0.5015 val_loss=1.0618 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=87.6012
+epoch=11 train_loss=1.0388 train_acc=0.5015 val_loss=1.0631 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=87.4059
+epoch=12 train_loss=1.0388 train_acc=0.5015 val_loss=1.0626 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.5154
+epoch=13 train_loss=1.0387 train_acc=0.5015 val_loss=1.0625 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=88.0233
+epoch=14 train_loss=1.0388 train_acc=0.5015 val_loss=1.0618 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=88.6550
+epoch=15 train_loss=1.0388 train_acc=0.5015 val_loss=1.0615 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=88.3459
+epoch=16 train_loss=1.0388 train_acc=0.5015 val_loss=1.0625 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.7086
+epoch=17 train_loss=1.0387 train_acc=0.5015 val_loss=1.0621 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.3603
+epoch=18 train_loss=1.0387 train_acc=0.5015 val_loss=1.0631 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.2575
+epoch=19 train_loss=1.0387 train_acc=0.5015 val_loss=1.0621 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.9576
+epoch=20 train_loss=1.0387 train_acc=0.5015 val_loss=1.0624 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.8781
+epoch=21 train_loss=1.0388 train_acc=0.5015 val_loss=1.0622 val_accuracy=0.4673 val_macro_f1=0.2123 lr=0.0100 seconds=86.3953
+early stopping at epoch 21
+deeplob h=2 seed=2: macro F1 0.2557 (138102 test samples, 1864s)

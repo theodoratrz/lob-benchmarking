@@ -58,9 +58,16 @@ early stopping after epoch 57, test scored with the epoch-37 weights (best
 validation accuracy). One seed is not a mean; it is not comparable with the
 paper's figures (see [DeepLOB](#deeplob)).
 
-Planned: three seeds per cell, on a Colab T4 GPU, with the same data as the
-classical table. A preflight on the T4 is done (see
-[Reproducing](#reproducing)); the other runs are not.
+Planned, a reduced grid because of the GPU budget: DeepLOB and CNN-LSTM at
+k = 5 with three seeds each, and one seed (seed 0) at k = 1 and k = 2, all on a
+Colab T4 with the abort rule on; a run the rule stops is reported as such, not
+rerun ([plan](docs/REPRODUCIBILITY.md#reduced-deep-grid)). A preflight on the T4
+is done (see [Reproducing](#reproducing)); the other runs are not.
+
+Earlier deep runs at commit `a44efa9`, before the DeepLOB fixes, are kept as a
+labelled record, not results:
+[`results/precheck_a44efa9/`](results/precheck_a44efa9/README.md). All five
+DeepLOB runs there predicted "stationary" for every test window.
 
 ### Secondary table: the published rolling-normalised files
 

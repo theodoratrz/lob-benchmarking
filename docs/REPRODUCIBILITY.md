@@ -164,14 +164,26 @@ models that use randomness. This passes on macOS (Apple M4, CPU).
    test windows, 2 epochs), which must give identical predictions, training
    history and checkpoint weights; then one timed epoch per model on the full
    data. Its outputs come back as `colab_preflight.zip` and are reviewed
-   before any full run.
+   before any full run. It is done and committed; the script refuses to run
+   if its output folder exists, before writing anything (see below).
 6. **Deep runs** (Part B): one `python -m src.run` process per
-   (model, k, seed) in a list; only the DeepLOB pilot is enabled. Run folders
-   are on Drive. Each run writes `predictions.parquet`, `run.log` and
+   (model, k, seed) in a list, the [reduced grid](#reduced-deep-grid), one
+   block at a time. Each run folder is linked to Drive. The cell stops if the
+   checkout is not at `COMMIT` or if any tracked file in it is modified. Each
+   run writes `run_start.json` before training (commit, config and data
+   checksums, environment), then `predictions.parquet`, `run.log` and
    `metrics.json`, whose `environment` block records Python, every library
    version, torch thread count and deterministic flag, CUDA, cuDNN, GPU name,
-   NVIDIA driver, CPU, OS, `CUBLAS_WORKSPACE_CONFIG`, git commit and dirty
-   flag, and the sha256 of `uv.lock`, the config and the data manifest.
+   NVIDIA driver, CPU, OS, `CUBLAS_WORKSPACE_CONFIG`, git commit, dirty flag
+   and `git status` (the list of modified tracked files), and the sha256 of
+   `uv.lock`, the config and the data manifest. An aborted run's
+   `aborted.json` records the same environment and the run key.
+   **Existing folders**: `src.run` checks a folder before writing to it. It
+   skips a run whose `metrics.json` (or `aborted.json`) records this commit
+   and this config checksum, continues one whose `run_start.json` does, and
+   refuses any other folder, including one with no such record (made by older
+   code): it exits with code 4 and an error naming the folder, and neither
+   skips nor overwrites it (`tests/test_run_folder.py`).
 7. The run folders come back as a zip (weights and saved states excluded),
    to be checked and committed outside Colab. Nothing is pushed from Colab.
 
@@ -207,6 +219,24 @@ The preflight ran before the change to per-epoch shuffling
 bit; the determinism property it tested is unchanged, and
 `tests/test_resume.py` covers the new code.
 
+### Why some Colab runs recorded `git_dirty` true
+
+Four runs made on 22 December 2026 at commit `298cc17` (see
+[Reduced deep grid](#reduced-deep-grid)) record `git_dirty: true`; the records do not say which file was modified.
+The only write to a committed file found in the notebook's steps, reproduced
+in a fresh clone at `298cc17`: running Part A made
+`scripts/colab_preflight.py` write
+`results/colab_preflight/determinism/config.yaml`, a committed file, before
+it checked that its output folder existed and refused. Because the current
+`configs/full.yaml` has two DeepLOB keys the preflight's config did not
+(`adam_form: keras`, `drop_last: false`), the rewrite changes that file, and
+every run started afterwards in the same session records a modified
+checkout. This is the likely cause, not a proven one. The records do show
+that `configs/full.yaml` (checksum `635bdf33...`) and `uv.lock` were as
+committed. Fixed at the source: the script now refuses before writing anything, Part B stops
+on a modified checkout, and every run records the list of modified files, not
+only the flag.
+
 ### Resuming a run
 
 After every epoch a deep run writes `epochs.jsonl` (train and validation
@@ -222,7 +252,7 @@ name, abort rule) and a state with a different key is refused rather than
 resumed. `tests/test_resume.py` checks on CPU that a run interrupted after
 epoch 2 and resumed gives the same history, best epoch, test predictions and
 weights as an uninterrupted run, that another run's state is refused, and
-the abort rule below.
+the abort rule below, including that an aborted run is not rerun.
 
 ### DeepLOB against the paper: audit
 
@@ -305,3 +335,43 @@ and config on the Apple M4 CPU (not kept, not a result) showed the same
 pattern: all three classes predicted from epoch 2 on, validation macro F1
 0.7143 at epoch 10 (T4: 0.7097). CPU and GPU arithmetic differ, so the
 numbers are close but not equal.
+
+### Reduced deep grid
+
+The planned grid (two models, k = 1, 2, 5, three seeds: 18 runs) does not fit
+the GPU budget: the pilot alone took 85 minutes of training on the T4 (57
+epochs), so nine DeepLOB runs could need about 13 hours, before CNN-LSTM. The
+grid is reduced to three seeds at k = 5 and one seed (seed 0) at k = 1 and
+k = 2, for both models: 10 runs, of which the pilot is one. Part B runs them in
+this order, one block at a time:
+
+| Block | Runs |
+|---|---|
+| (done) | DeepLOB k = 5 seed 0: the pilot, commit `298cc17`, committed |
+| 1 | DeepLOB k = 1 seed 0 |
+| 2 | DeepLOB k = 5 seeds 1 and 2 |
+| 3 | CNN-LSTM k = 5 seeds 0, 1 and 2 |
+| 4 | CNN-LSTM k = 1 seed 0 |
+| 5 | DeepLOB k = 2 seed 0 |
+| 6 | CNN-LSTM k = 2 seed 0 |
+
+Settings are those of `configs/full.yaml`, unchanged. The abort rule is on for
+every run. **A run the abort rule stops is an outcome: it is reported as such
+in the tables and is not rerun**, and no setting is changed because of it. A
+cell with one seed is one run, not a mean, and is labelled with n.
+
+The runs after the pilot are made at a later commit than the pilot's. The
+commits between them change only records and checks (`run_start.json`,
+`git status` in the records, the run-folder check, the preflight's refusal,
+the notebook). The model, data and config files are unchanged, and the only
+change to `src/deep/train.py` adds the run key and environment to
+`aborted.json`; `git diff 298cc17 <commit> -- src/deep src/fi2010.py
+src/pipeline configs` shows this.
+
+**Not counted.** Four runs were made at `298cc17` on 22 December 2026 by an
+older version of the notebook (through Snakemake, without the abort rule),
+with the modified checkout described above: CNN-LSTM k = 5 seed 2 and k = 1
+seed 0, DeepLOB k = 5 seed 1 (all finished) and DeepLOB k = 5 seed 2 (stopped
+at epoch 47). They are not committed and not used; the same runs are in the
+reduced grid above. The earlier runs at `a44efa9` are a labelled record in
+[`results/precheck_a44efa9/`](../results/precheck_a44efa9/README.md).

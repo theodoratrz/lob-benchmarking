@@ -15,6 +15,14 @@ continue from resume_state.pt if it exists (see src/deep/train.py).
 --abort-if-single-class-after N (deep models): stop the run if every
 validation prediction is one class at the end of epoch N; writes aborted.json,
 no predictions or metrics, and exits with code 3.
+
+Before anything is written, an existing --out folder is checked against this
+run's git commit and config checksum (check_run_folder):
+    finished (metrics.json) at this commit and config   skipped, exit 0
+    aborted (aborted.json) at this commit and config    not rerun, exit 0
+    started (run_start.json) at this commit and config  resumed or restarted
+    any other commit or config, or no record of one     refused, exit 4;
+                                                        nothing is overwritten
 """
 from __future__ import annotations
 
@@ -33,6 +41,8 @@ from src import fi2010
 from src.repro import _git, environment, file_sha256, set_seed
 
 EXIT_ABORTED = 3
+EXIT_FOLDER_MISMATCH = 4
+RUN_START = "run_start.json"
 
 MODELS = {
     "logistic": ("src.classical.logistic", None),
@@ -55,6 +65,48 @@ class Tee:
     def flush(self):
         for st in self.streams:
             st.flush()
+
+
+class RunFolderMismatch(RuntimeError):
+    """The run folder holds a run made at another commit or config, or one of unknown origin."""
+
+
+def check_run_folder(out: str, git_commit: str | None, config_sha256: str) -> str:
+    """
+    State of an existing run folder for a run at git_commit with this config:
+    "new" (absent or empty), "finished", "aborted" or "started". Raises
+    RunFolderMismatch, naming the folder, if the folder's record names another
+    commit or config, or if the folder has files but no record of either.
+    """
+    if not os.path.isdir(out) or not os.listdir(out):
+        return "new"
+
+    def check(record_file: str, commit, config) -> None:
+        if commit != git_commit or config != config_sha256:
+            raise RunFolderMismatch(
+                f"{out} holds a run made at another commit or config ({record_file}: commit "
+                f"{commit}, config sha256 {config}; this run: commit {git_commit}, config sha256 "
+                f"{config_sha256}). Not skipped and not overwritten: move the folder away, then rerun.")
+
+    def load(name: str) -> dict:
+        with open(os.path.join(out, name)) as f:
+            return json.load(f)
+
+    if os.path.exists(os.path.join(out, "metrics.json")):
+        m = load("metrics.json")
+        check("metrics.json", m.get("environment", {}).get("git_commit"), m.get("config_sha256"))
+        return "finished"
+    if os.path.exists(os.path.join(out, "aborted.json")):
+        key = load("aborted.json").get("run_key", {})
+        check("aborted.json", key.get("git_commit"), key.get("config_sha256"))
+        return "aborted"
+    if os.path.exists(os.path.join(out, RUN_START)):
+        rs = load(RUN_START)
+        check(RUN_START, rs.get("git_commit"), rs.get("config_sha256"))
+        return "started"
+    raise RunFolderMismatch(
+        f"{out} has files ({', '.join(sorted(os.listdir(out)))}) but no record of the commit and "
+        f"config they were made with. Not skipped and not overwritten: move the folder away, then rerun.")
 
 
 def store_manifest(cfg: dict) -> str:
@@ -92,6 +144,14 @@ def run(config_path: str, model: str, horizon: int, seed: int, out: str,
 
     module_name, cls_name = MODELS[model]
     set_seed(seed, threads=cfg["runtime"]["threads"], use_torch=cls_name is not None)
+    start_path = os.path.join(out, RUN_START)
+    if not os.path.exists(start_path):       # written once, before training; kept on resume
+        with open(start_path, "w") as f:
+            json.dump({"model": model, "horizon_events": horizon, "seed": seed,
+                       "git_commit": _git("rev-parse", "HEAD"),
+                       "config_file": config_path, "config_sha256": hashlib.sha256(config_bytes).hexdigest(),
+                       "data_manifest_sha256": data_manifest_sha256, "environment": environment()},
+                      f, indent=2)
     module = importlib.import_module(module_name)
     t0 = time.time()
     if cls_name is None:
@@ -145,9 +205,23 @@ def main() -> None:
     parser.add_argument("--out", required=True)
     parser.add_argument("--abort-if-single-class-after", type=int, default=None, metavar="EPOCH")
     args = parser.parse_args()
-    os.makedirs(args.out, exist_ok=True)
     if args.abort_if_single_class_after is not None and MODELS[args.model][1] is None:
         parser.error("--abort-if-single-class-after applies to deep models only")
+    with open(args.config, "rb") as f:
+        config_sha256 = hashlib.sha256(f.read()).hexdigest()
+    try:
+        state = check_run_folder(args.out, _git("rev-parse", "HEAD"), config_sha256)
+    except RunFolderMismatch as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(EXIT_FOLDER_MISMATCH)
+    if state == "finished":
+        print(f"{args.out}: finished earlier at this commit and config; skipped")
+        return
+    if state == "aborted":
+        print(f"{args.out}: stopped earlier by the abort rule at this commit and config; "
+              f"an outcome, not rerun")
+        return
+    os.makedirs(args.out, exist_ok=True)
     resuming = os.path.exists(os.path.join(args.out, "resume_state.pt"))
     with open(os.path.join(args.out, "run.log"), "a" if resuming else "w") as log:
         sys.stdout = Tee(sys.__stdout__, log)

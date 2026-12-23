@@ -44,6 +44,7 @@ import torch.nn as nn
 from sklearn.metrics import f1_score
 
 from src.deep.dataset import make_loaders
+from src.repro import environment
 
 STATE_FILE = "resume_state.pt"
 EPOCH_LOG = "epochs.jsonl"
@@ -230,7 +231,7 @@ def fit_predict(model_cls, layout: str, cfg: dict, params: dict, horizon: int, s
         if aborted:
             info = {"rule": f"validation predictions all one class at the end of epoch {epoch}",
                     "epoch": epoch, "val_pred_counts": counts, "history": history,
-                    "test_split_used": False}
+                    "test_split_used": False, "run_key": key, "environment": environment()}
             with open(os.path.join(out_dir, ABORT_FILE), "w") as f:
                 json.dump(info, f, indent=2)
             raise RunAborted(f"abort rule: every validation prediction after epoch {epoch} is class "

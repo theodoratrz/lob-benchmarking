@@ -104,6 +104,15 @@ def test_abort_rule_stops_a_single_class_run(config, tmp_path, monkeypatch):
     assert info["val_pred_counts"][1] > 0 and info["val_pred_counts"][0] == info["val_pred_counts"][2] == 0
     assert not (out / "metrics.json").exists() and not (out / "predictions.parquet").exists()
     assert "abort rule" in open(out / "run.log").read()
+    # The record names the commit and config, and lists modified files.
+    start = json.load(open(out / "run_start.json"))
+    assert info["run_key"]["git_commit"] == start["git_commit"] and start["git_commit"]
+    assert info["run_key"]["config_sha256"] == start["config_sha256"]
+    assert isinstance(info["environment"]["git_status"], list)
+    # Running it again: an outcome, not rerun; nothing is rewritten.
+    before = {p: (out / p).read_bytes() for p in os.listdir(out)}
+    main()
+    assert {p: (out / p).read_bytes() for p in os.listdir(out)} == before
 
 
 def test_last_partial_batch_kept_for_deeplob_only(config):

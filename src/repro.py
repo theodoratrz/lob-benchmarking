@@ -67,6 +67,16 @@ def _git(*args: str) -> str | None:
         return None
 
 
+def git_status_lines() -> list[str] | None:
+    """`git status --porcelain --untracked-files=no`, one entry per modified tracked file."""
+    try:
+        out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                             capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return [line for line in out.splitlines() if line.strip()]
+
+
 def _java_version() -> str | None:
     try:
         out = subprocess.run(["java", "-version"], capture_output=True, text=True).stderr
@@ -98,6 +108,8 @@ def environment() -> dict:
         "libraries": {lib: _version(lib) for lib in LIBRARIES},
         "git_commit": _git("rev-parse", "HEAD"),
         "git_dirty": bool(_git("status", "--porcelain", "--untracked-files=no")),
+        # The modified tracked files themselves (untracked files are not listed).
+        "git_status": git_status_lines(),
         "uv_lock_sha256": file_sha256("uv.lock"),
         "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
     }
