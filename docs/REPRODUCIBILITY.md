@@ -348,7 +348,7 @@ this order, one block at a time:
 | Block | Runs |
 |---|---|
 | (done) | DeepLOB k = 5 seed 0: the pilot, commit `298cc17`, committed |
-| 1 | DeepLOB k = 1 seed 0 |
+| 1 (done) | DeepLOB k = 1 seed 0: commit `f18483b`, committed; test macro F1 0.7240, not stopped by the abort rule |
 | 2 | DeepLOB k = 5 seeds 1 and 2 |
 | 3 | CNN-LSTM k = 5 seeds 0, 1 and 2 |
 | 4 | CNN-LSTM k = 1 seed 0 |

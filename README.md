@@ -9,8 +9,8 @@ named with each table.
 - Classical models: logistic regression (Spark MLlib), XGBoost, LightGBM.
   Results below (Apple M4, CPU).
 - Deep models: DeepLOB as published (Zhang, Zohren and Roberts, 2019) and a
-  CNN-LSTM. One DeepLOB run is done (k = 5, seed 0, Colab Tesla T4); the
-  other deep runs are pending.
+  CNN-LSTM. Two DeepLOB runs are done (k = 5 and k = 1, seed 0, Colab Tesla
+  T4); the other deep runs are pending.
 - Headline metric: macro F1 on the three test days (days 8, 9 and 10).
 
 > **Earlier results retracted.** The results this repository showed before
@@ -47,22 +47,32 @@ Per-class F1: [`results/full/plots/f1_by_class.png`](results/full/plots/f1_by_cl
 
 | Model | k = 1 | k = 2 | k = 5 |
 |---|---|---|---|
-| DeepLOB | pending | pending | 0.7746 (n = 1: seed 0) |
+| DeepLOB | 0.7240 (n = 1: seed 0) | pending | 0.7746 (n = 1: seed 0) |
 | CNN-LSTM | pending | pending | pending |
 
 Macro F1 on the test days (8-10). Machine: Google Colab, Tesla T4 GPU
-(driver 580.82.07, torch 2.16.0), commit `298cc17`. The k = 5 DeepLOB cell is
-the single pilot run
-([`results/full/runs/deeplob/h5/seed0/metrics.json`](results/full/runs/deeplob/h5/seed0/metrics.json)):
-early stopping after epoch 57, test scored with the epoch-37 weights (best
-validation accuracy). One seed is not a mean; it is not comparable with the
-paper's figures (see [DeepLOB](#deeplob)).
+(driver 580.82.07, torch 2.16.0). Each cell is a single run, test scored with
+the weights of the epoch with the best validation accuracy:
+
+- k = 5: the pilot, commit `298cc17`
+  ([`metrics.json`](results/full/runs/deeplob/h5/seed0/metrics.json)); early
+  stopping after epoch 57, best epoch 37.
+- k = 1: commit `f18483b`
+  ([`metrics.json`](results/full/runs/deeplob/h1/seed0/metrics.json)); early
+  stopping after epoch 92, best epoch 72. Between the two commits the model,
+  data and config files are unchanged, except that `src/deep/train.py` writes
+  more to `aborted.json` (see the
+  [plan](docs/REPRODUCIBILITY.md#reduced-deep-grid)).
+
+One seed is not a mean; these are not comparable with the paper's figures
+(see [DeepLOB](#deeplob)).
 
 Planned, a reduced grid because of the GPU budget: DeepLOB and CNN-LSTM at
 k = 5 with three seeds each, and one seed (seed 0) at k = 1 and k = 2, all on a
 Colab T4 with the abort rule on; a run the rule stops is reported as such, not
 rerun ([plan](docs/REPRODUCIBILITY.md#reduced-deep-grid)). A preflight on the T4
-is done (see [Reproducing](#reproducing)); the other runs are not.
+is done (see [Reproducing](#reproducing)). The k = 1 DeepLOB run above is
+the first block of that plan; the other blocks are not run.
 
 Earlier deep runs at commit `a44efa9`, before the DeepLOB fixes, are kept as a
 labelled record, not results:
